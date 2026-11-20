@@ -185,26 +185,39 @@ export function processSeasonTransitions(
   }
 
   // ========================================================================
-  // 国内プレイオフ Bo5 生成 (W10->W11 Split1 PO / W25->W26 Split2 PO / W38->W39 Split3 PO)
+  // 国内プレイオフ Bo5 生成 (W10->W11 Split1 / W25->W26 Split2 / W38->W39 Split3)
   // ========================================================================
   if (completedWeek === 10 || completedWeek === 25 || completedWeek === 38) {
     const splitNum = completedWeek === 10 ? 1 : completedWeek === 25 ? 2 : 3;
     const targetWeek = completedWeek + 1;
     const myLeague = getSortedClubs(sameTierClubs());
-    const myRank = myLeague.findIndex((c) => c.id === pClub.id) + 1;
-    if (myRank >= 1 && myRank <= 4 && myLeague.length >= 4) {
-      const oppSemi = myLeague[myRank === 1 ? 3 : myRank === 2 ? 2 : myRank === 3 ? 1 : 0];
-      const oppFinal = myLeague[myRank === 1 ? 1 : 0];
+    if (myLeague.length >= 4) {
       nextSchedule.push(
-        makeMatch(targetWeek, `${region.name} Split ${splitNum} プレイオフ準決勝 (Bo5)`, pClub.id, oppSemi.id, 'Bo5', region.isAlwaysHardFearless),
-        makeMatch(targetWeek + 1, `${region.name} Split ${splitNum} プレイオフ決勝 (Bo5)`, pClub.id, oppFinal.id, 'Bo5', region.isAlwaysHardFearless)
+        makeMatch(targetWeek, `${region.name} Split ${splitNum} プレイオフ準決勝 SF1 (Bo5)`, myLeague[0].id, myLeague[3].id, 'Bo5', region.isAlwaysHardFearless),
+        makeMatch(targetWeek, `${region.name} Split ${splitNum} プレイオフ準決勝 SF2 (Bo5)`, myLeague[1].id, myLeague[2].id, 'Bo5', region.isAlwaysHardFearless)
       );
-      logs.unshift({
-        week: targetWeek,
-        year: state.year,
-        message: `🏆 ${pClub.name}（${myRank}位）が Split ${splitNum} プレイオフ（Bo5）へ進出しました！`,
-        type: 'AWARD',
-      });
+      const myRank = myLeague.findIndex((c) => c.id === pClub.id) + 1;
+      if (myRank >= 1 && myRank <= 4) {
+        logs.unshift({
+          week: targetWeek,
+          year: state.year,
+          message: `🏆 ${pClub.name}（${myRank}位）が Split ${splitNum} プレイオフ準決勝（Bo5）へ進出しました！`,
+          type: 'AWARD',
+        });
+      }
+    }
+  }
+
+  // 準決勝勝者同士で決勝 (W11->W12 / W26->W27 / W39->W40)
+  if (completedWeek === 11 || completedWeek === 26 || completedWeek === 39) {
+    const splitNum = completedWeek === 11 ? 1 : completedWeek === 26 ? 2 : 3;
+    const targetWeek = completedWeek + 1;
+    const sf1 = nextSchedule.find((m) => m.week === completedWeek && m.competitionName.includes(`Split ${splitNum} プレイオフ準決勝 SF1`));
+    const sf2 = nextSchedule.find((m) => m.week === completedWeek && m.competitionName.includes(`Split ${splitNum} プレイオフ準決勝 SF2`));
+    if (sf1?.winnerClubId && sf2?.winnerClubId) {
+      nextSchedule.push(
+        makeMatch(targetWeek, `${region.name} Split ${splitNum} プレイオフ決勝 (Bo5)`, sf1.winnerClubId, sf2.winnerClubId, 'Bo5', region.isAlwaysHardFearless)
+      );
     }
   }
 
