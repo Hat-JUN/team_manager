@@ -557,6 +557,8 @@ export function simulateSeries(params: {
   players: Record<string, Player>;
   format: SeriesFormat;
   isHardFearless: boolean;
+  staffMap?: Record<string, StaffMember>;
+  currentPatch?: PatchMeta;
   isPlayoffOrInternational?: boolean;
   isBlindPickGame7?: boolean;
 }): SeriesSimulationResult {
@@ -566,6 +568,8 @@ export function simulateSeries(params: {
     players,
     format,
     isHardFearless,
+    staffMap,
+    currentPatch,
     isPlayoffOrInternational = false,
     isBlindPickGame7 = false,
   } = params;
@@ -602,6 +606,7 @@ export function simulateSeries(params: {
       redRoster: awayRoster,
       fearlessLockedIds: isHardFearless && !isGame7Blind ? fearlessLockedIds : [],
       isBlindPickGame7: isGame7Blind,
+      currentPatch,
     });
 
     const result = simulateSingleGame({
@@ -612,6 +617,8 @@ export function simulateSeries(params: {
       redRoster: awayRoster,
       bluePicks: draft.bluePicks,
       redPicks: draft.redPicks,
+      staffMap,
+      currentPatch,
       isPlayoffOrInternational,
       isFinalGameOfSeries: isFinalGame,
       isHardFearless,

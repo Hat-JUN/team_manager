@@ -3,12 +3,14 @@
 import React, { useEffect, useState } from 'react';
 import ManagementPanel from '@/components/ManagementPanel';
 import MatchModal from '@/components/MatchModal';
+import MatchResultModal from '@/components/MatchResultModal';
 import RosterPanel from '@/components/RosterPanel';
 import ScoutMarketPanel from '@/components/ScoutMarketPanel';
 import SetupScreen from '@/components/SetupScreen';
 import StandingsPanel from '@/components/StandingsPanel';
 import { CHAMPION_MAP } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
+import { SeriesSimulationResult, simulateSeries } from '@/engine/matchEngine';
 import {
   clearSavedGame,
   exportGameStateJson,
@@ -68,6 +70,10 @@ export default function Home() {
   const [selectedGrindChampId, setSelectedGrindChampId] = useState<string>('');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [activeMatchModal, setActiveMatchModal] = useState<ScheduledMatch | null>(null);
+  const [autoResultData, setAutoResultData] = useState<{
+    match: ScheduledMatch;
+    result: SeriesSimulationResult;
+  } | null>(null);
 
   useEffect(() => {
     const saved = loadGameFromLocalStorage();
@@ -320,6 +326,48 @@ export default function Home() {
     updateAndSave(progressedState, '試合結果を記録しました！');
   };
 
+  const handleAutoDraftMatch = (m: ScheduledMatch) => {
+    const home = gameState.clubs[m.homeClubId];
+    const away = gameState.clubs[m.awayClubId];
+    if (!home || !away) return;
+
+    const isBigStage =
+      m.format === 'Bo5' ||
+      m.format === 'Bo7' ||
+      m.competitionName.includes('プレイオフ') ||
+      m.competitionName.includes('Worlds') ||
+      m.competitionName.includes('MSI');
+
+    const res = simulateSeries({
+      homeClub: home,
+      awayClub: away,
+      players: gameState.players,
+      format: m.format,
+      isHardFearless: m.isHardFearless,
+      staffMap: gameState.staff,
+      currentPatch: gameState.currentPatch,
+      isPlayoffOrInternational: isBigStage,
+      isBlindPickGame7: m.isBlindPickGame7,
+    });
+
+    const lastGame = res.games[res.games.length - 1];
+    const playerIsHome = home.id === playerClub.id;
+    const lastPlayerPicks = lastGame
+      ? playerIsHome
+        ? lastGame.bluePicks
+        : lastGame.redPicks
+      : {};
+
+    handleCompleteSeries(
+      m.id,
+      res.winnerClubId,
+      res.homeScore,
+      res.awayScore,
+      lastPlayerPicks
+    );
+    setAutoResultData({ match: m, result: res });
+  };
+
   const handleAdvanceWeek = () => {
     const next = advanceWeek(gameState);
     updateAndSave(next, `第${next.currentWeek}週（${getPhaseLabel(next.currentPhase)}）へ進みました。`);
@@ -569,14 +617,24 @@ export default function Home() {
                               終了 ({m.homeScore} - {m.awayScore})
                             </span>
                           ) : (
-                            <button
-                              type="button"
-                              disabled={gameState.isGameOver}
-                              onClick={() => setActiveMatchModal(m)}
-                              className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer"
-                            >
-                              ドラフト＆試合へ
-                            </button>
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                disabled={gameState.isGameOver}
+                                onClick={() => setActiveMatchModal(m)}
+                                className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer"
+                              >
+                                ドラフト＆試合へ
+                              </button>
+                              <button
+                                type="button"
+                                disabled={gameState.isGameOver}
+                                onClick={() => handleAutoDraftMatch(m)}
+                                className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer"
+                              >
+                                お任せドラフトで結果を見る
+                              </button>
+                            </div>
                           )}
                         </div>
                       );
@@ -686,6 +744,16 @@ export default function Home() {
           currentPatch={gameState.currentPatch}
           onCompleteSeries={handleCompleteSeries}
           onClose={() => setActiveMatchModal(null)}
+        />
+      )}
+
+      {autoResultData && (
+        <MatchResultModal
+          match={autoResultData.match}
+          homeClub={gameState.clubs[autoResultData.match.homeClubId]}
+          awayClub={gameState.clubs[autoResultData.match.awayClubId]}
+          result={autoResultData.result}
+          onClose={() => setAutoResultData(null)}
         />
       )}
     </div>
