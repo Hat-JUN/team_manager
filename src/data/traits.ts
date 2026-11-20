@@ -1,0 +1,167 @@
+import { Role } from '@/types/game';
+
+export type TraitCategory = 'GOLD' | 'BLUE' | 'RED';
+
+export interface TraitDefinition {
+  id: string;
+  name: string;
+  category: TraitCategory;
+  targetRoles?: Role[];
+  timing: string;
+  description: string;
+}
+
+/**
+ * 金特（レジェンド・固有プレイスタイル／全12種）
+ */
+export const GOLD_TRAITS: TraitDefinition[] = [
+  {
+    id: 'gold_emperor',
+    name: '帝国の支配者',
+    category: 'GOLD',
+    timing: 'Turn 2〜4（中盤オブジェクト戦）',
+    description: 'チーム全体の MAC と TMF に +20。オブジェクト獲得率大幅UP。',
+  },
+  {
+    id: 'gold_immortal_demon',
+    name: '不死身の魔王',
+    category: 'GOLD',
+    targetRoles: ['MID', 'TOP'],
+    timing: '全ターン常時（特に劣勢時）',
+    description: '自身の全能力 +15。さらにチームが劣勢の時は +30 に倍増。',
+  },
+  {
+    id: 'gold_lane_tyrant',
+    name: 'レーンの暴君',
+    category: 'GOLD',
+    targetRoles: ['TOP', 'MID', 'ADC'],
+    timing: 'Turn 1（0〜10分 レーン戦）',
+    description: '対面との LAN 差を強制拡大。Turn 1勝利時のゴールドリードが1.5倍になる。',
+  },
+  {
+    id: 'gold_gank_king',
+    name: '神速のガンク王',
+    category: 'GOLD',
+    targetRoles: ['JG', 'SUP'],
+    timing: 'Turn 1〜2（序盤〜中盤）',
+    description: 'MOV 判定に +35。ファーストブラッド獲得率＆序盤スノーボール率激増。',
+  },
+  {
+    id: 'gold_miracle_engage',
+    name: '奇跡のエンゲージ',
+    category: 'GOLD',
+    targetRoles: ['TOP', 'JG', 'SUP'],
+    timing: 'Turn 4〜6（終盤集団戦）',
+    description: '劣勢時でも 45%の確率で神エンゲージ発動。集団戦スコアに +35 加算。',
+  },
+  {
+    id: 'gold_absolute_carry',
+    name: '絶対的キャリー',
+    category: 'GOLD',
+    targetRoles: ['ADC', 'MID'],
+    timing: 'Turn 4〜6（レイトゲーム）',
+    description: 'MEC と TMF に +25。Turn 4以降の集団戦ダメージ計算が跳ね上がる。',
+  },
+  {
+    id: 'gold_split_god',
+    name: 'スプリットの鬼神',
+    category: 'GOLD',
+    targetRoles: ['TOP', 'MID'],
+    timing: 'Turn 3〜5（サイドレーン）',
+    description: '構成が SPLIT 系の時、集団戦を回避してタワー・インヒビター破壊スコアを倍増。',
+  },
+  {
+    id: 'gold_baron_steal',
+    name: 'バロン・スティール神',
+    category: 'GOLD',
+    targetRoles: ['JG'],
+    timing: 'Turn 3 / Turn 5（バロン・エルダー戦）',
+    description: 'オブジェクト判定で負けていても、25%の確率で強奪成功しバフを奪い取る。',
+  },
+  {
+    id: 'gold_iron_guardian',
+    name: '鉄壁の守護神',
+    category: 'GOLD',
+    targetRoles: ['SUP', 'JG'],
+    timing: 'Turn 3〜6（集団戦）',
+    description: '味方キャリーの SUR に +25 を付与し、相手のダイブ構成を無力化。',
+  },
+  {
+    id: 'gold_big_stage_demon',
+    name: '大舞台の鬼',
+    category: 'GOLD',
+    timing: 'プレイオフ・国際大会・最終戦',
+    description: 'BOシリーズ最終戦（Game 3/5/7）や国際大会で、自身の全能力 +25。',
+  },
+  {
+    id: 'gold_fearless_prodigy',
+    name: 'ハードフィアレスの申し子',
+    category: 'GOLD',
+    timing: 'BOシリーズの Game 3 以降',
+    description: '封印チャンプが増えるほど集中力が増し、Game 3以降は全能力 +18。',
+  },
+  {
+    id: 'gold_comeback_script',
+    name: '逆転のシナリオ',
+    category: 'GOLD',
+    targetRoles: ['MID', 'JG', 'SUP'],
+    timing: 'Turn 5〜6（エルダー・延長戦）',
+    description: 'Turn 4終了時点で負けていても、Turn 5以降のチーム戦闘力に +25 の逆転バフ。',
+  },
+];
+
+/**
+ * 青特（強み・得意戦術・良性格／全18種）
+ */
+export const BLUE_TRAITS: TraitDefinition[] = [
+  { id: 'blue_solo_kill', name: 'ソロキル職人', category: 'BLUE', timing: 'Turn 1', description: 'Turn 1の LAN・MEC 判定に +10。' },
+  { id: 'blue_cs_machine', name: 'CSマシーン', category: 'BLUE', timing: 'Turn 1', description: 'レーン戦で負けてもゴールド差がつきにくい（失点軽減）。' },
+  { id: 'blue_roam_master', name: 'ローム巧者', category: 'BLUE', timing: 'Turn 1〜2', description: 'Turn 1〜2の MOV 判定に +10。他レーンのスコアも底上げ。' },
+  { id: 'blue_early_starter', name: '序盤の仕掛け人', category: 'BLUE', timing: 'Turn 1〜2', description: 'Earlyスパイク使用時、Turn 1〜2の全能力 +8。' },
+  { id: 'blue_vision_wizard', name: '視界の魔術師', category: 'BLUE', timing: '常時', description: 'SUR と MAC に +10。相手の奇襲を無効化。' },
+  { id: 'blue_objective_focus', name: 'オブジェクト意識', category: 'BLUE', timing: 'Turn 1〜4', description: 'ドラゴン・ヘラルド争奪戦の判定に +10。' },
+  { id: 'blue_side_push', name: 'サイドプッシュ上手', category: 'BLUE', timing: 'Turn 3〜4', description: 'Turn 3〜4でのタワー破壊ゴールド獲得量アップ。' },
+  { id: 'blue_smite_master', name: 'スマイト巧者', category: 'BLUE', targetRoles: ['JG'], timing: 'Turn 1〜5', description: 'Jg専用。バロン・ドラゴン接戦時の競り勝ち率 +15%。' },
+  { id: 'blue_teamfight_demon', name: '集団戦の鬼', category: 'BLUE', timing: 'Turn 3〜6', description: 'Turn 3〜6の TMF 判定に +10。' },
+  { id: 'blue_poke_master', name: 'ポーク職人', category: 'BLUE', timing: 'Turn 2〜5', description: 'POKE 構成時、オブジェクト前の削り合いでチームスコア +10。' },
+  { id: 'blue_peel_master', name: 'ピール職人', category: 'BLUE', timing: 'Turn 3〜6', description: 'PROTECT 構成時、味方ADCの生存率と戦闘力を +10 底上げ。' },
+  { id: 'blue_late_scaler', name: 'レイトスケーラー', category: 'BLUE', timing: 'Turn 4〜6', description: 'Lateスパイク使用時、Turn 4以降の全能力 +10。' },
+  { id: 'blue_big_stage', name: '大舞台○', category: 'BLUE', timing: 'PO・国際大会', description: 'プレイオフ・国際大会で全能力 +10。' },
+  { id: 'blue_mood_maker', name: 'ムードメーカー', category: 'BLUE', timing: '週次/連敗時', description: 'チーム全体のコンディション低下を防ぎ、士気を維持。' },
+  { id: 'blue_hard_worker', name: '努力の天才', category: 'BLUE', timing: '平日コマンド', description: '平日練習コマンドでの基礎能力上昇量 +20%。' },
+  { id: 'blue_versatile', name: '多芸多才', category: 'BLUE', timing: '常時', description: 'サブロール起用時の能力低下ペナルティを無効化。' },
+  { id: 'blue_giant_killer', name: 'ジャイアントキラー', category: 'BLUE', timing: '格上戦', description: '格上（平均能力差30以上の相手）と戦う時、全能力 +12。' },
+  { id: 'blue_stream_star', name: '配信スター', category: 'BLUE', timing: '平日/週次', description: '週次ファン人気上昇量 +20%、広報コマンド効率アップ。' },
+];
+
+/**
+ * 赤特（弱点・悪癖・メンタル課題／全12種）
+ */
+export const RED_TRAITS: TraitDefinition[] = [
+  { id: 'red_choker', name: '大舞台×', category: 'RED', timing: 'PO・国際大会・昇格戦', description: 'プレッシャーに負け、重要な試合で全能力 -18。' },
+  { id: 'red_glass_mental', name: 'ガラスのメンタル', category: 'RED', timing: 'Turn 3〜6（劣勢時）', description: 'Turn 1〜2で負けると一気に崩れ、Turn 3以降の全能力 -15。' },
+  { id: 'red_overaggressive', name: '前のめり', category: 'RED', timing: 'Turn 3〜6', description: '30%の確率でキャッチ（孤立デス）し、チームスコア -15＆バロン献上リスク。' },
+  { id: 'red_reckless_early', name: '序盤の無理仕掛け', category: 'RED', timing: 'Turn 1', description: 'ガンク刺さりすぎ・ダイブ失敗でファーストブラッド献上率UP（LAN -12）。' },
+  { id: 'red_facecheck', name: '視界軽視', category: 'RED', timing: 'Turn 3〜5', description: 'SUR に -15。ブッシュ確認で捕まりオブジェクトを落とす。' },
+  { id: 'red_slow_starter', name: 'スロースターター', category: 'RED', timing: 'Turn 1', description: '立ち上がりが遅く、Turn 1のみ全能力 -12。' },
+  { id: 'red_no_stamina', name: 'ガス欠', category: 'RED', timing: 'Turn 5〜6', description: '集中力が切れ、Turn 5以降の MEC と SUR に -15。' },
+  { id: 'red_soloq_habit', name: 'ソロQプレイヤー', category: 'RED', timing: 'Turn 3〜6', description: '味方と呼吸が合わず、TMF と MAC に -12。' },
+  { id: 'red_narrow_pool', name: 'チャンププール狭小', category: 'RED', timing: 'Game 3以降', description: 'ハードフィアレスで得意チャンプが消えると焦り、Game 3以降全能力 -12。' },
+  { id: 'red_lazy_practice', name: '練習嫌い', category: 'RED', timing: '平日コマンド', description: '練習コマンドでの能力成長効率 -25%。' },
+  { id: 'red_slump_prone', name: 'スランプ体質', category: 'RED', timing: '疲労蓄積時', description: '疲労50以上でコンディションが「不調/スランプ」に落ちやすくなる。' },
+  { id: 'red_troublemaker', name: '炎上体質', category: 'RED', timing: '週次進行時', description: '稀にSNS炎上イベントを起こし、クラブのファン人気度が -15〜-30 急落する。' },
+];
+
+export const ALL_TRAITS: TraitDefinition[] = [
+  ...GOLD_TRAITS,
+  ...BLUE_TRAITS,
+  ...RED_TRAITS,
+];
+
+export const TRAIT_BY_NAME: Record<string, TraitDefinition> = Object.fromEntries(
+  ALL_TRAITS.map((t) => [t.name, t])
+);
+
+export const BLUE_TRAIT_NAMES = BLUE_TRAITS.map((t) => t.name);
+export const RED_TRAIT_NAMES = RED_TRAITS.map((t) => t.name);
+export const GOLD_TRAIT_NAMES = GOLD_TRAITS.map((t) => t.name);

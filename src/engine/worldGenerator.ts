@@ -1,0 +1,624 @@
+import { getChampionsForRole } from '@/data/champions';
+import {
+  REGIONS,
+  STAR_PLAYERS,
+  StarPlayerTemplate,
+  TIER1_PRESET_CLUBS,
+} from '@/data/regions';
+import {
+  ChampionMasteryEntry,
+  Club,
+  ClubTier,
+  FacilityLevels,
+  GameState,
+  Player,
+  PlayerBaseStats,
+  PotentialRank,
+  RegionId,
+  Role,
+  ScheduledMatch,
+  StaffMember,
+  StaffRole,
+} from '@/types/game';
+
+const ROLES: Role[] = ['TOP', 'JG', 'MID', 'ADC', 'SUP'];
+
+import { BLUE_TRAIT_NAMES, RED_TRAIT_NAMES } from '@/data/traits';
+
+const FIRST_NAMES = [
+  'Kaito', 'Ren', 'Haruto', 'Sora', 'Yuto', 'Riku', 'Aoi', 'Takumi',
+  'Leo', 'Lucas', 'Liam', 'Noah', 'Ethan', 'Mason', 'Felix', 'Julian',
+  'Minjun', 'Seojun', 'Jiho', 'Hyun', 'Dohyun', 'Siwoo',
+  'Wei', 'Chen', 'Xiao', 'Lin', 'Jie', 'Ming',
+  'Soren', 'Viktor', 'Bjorn', 'Freja', 'Astrid', 'Magnus', 'Kael', 'Vane',
+];
+
+const BLUE_TRAIT_POOL = BLUE_TRAIT_NAMES;
+const RED_TRAIT_POOL = RED_TRAIT_NAMES;
+
+let idCounter = 1;
+function nextId(prefix: string): string {
+  return `${prefix}_${idCounter++}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function randInt(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function pickRandom<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+export function calcOverall(stats: PlayerBaseStats): number {
+  return Math.round(
+    (stats.LAN + stats.MEC + stats.MOV + stats.TMF + stats.SUR + stats.MAC) / 6
+  );
+}
+
+/**
+ * Step 2 準拠の年俸相場計算 (52週分割で毎週引き落とし)
+ */
+export function estimateSalary(overall: number): number {
+  if (overall >= 950) return randInt(60000, 120000);
+  if (overall >= 900) return randInt(32000, 58000);
+  if (overall >= 820) return randInt(12000, 30000);
+  if (overall >= 730) return randInt(3500, 8000);
+  return randInt(1200, 2500);
+}
+
+function createInitialFacilities(level: number): FacilityLevels {
+  return {
+    PRACTICE_ROOM: level,
+    TACTICAL_LAB: level,
+    MEDICAL_CARE: level,
+    MENTAL_TRAINING: level,
+    ACADEMY_WING: level,
+    SCOUT_NETWORK: level,
+    MEDIA_STUDIO: level,
+  };
+}
+
+function buildMasteriesForRole(
+  role: Role,
+  doubleOCount: number,
+  singleOCount: number,
+  crossCount: number
+): Record<string, ChampionMasteryEntry> {
+  const pool = [...getChampionsForRole(role)].sort(() => Math.random() - 0.5);
+  const masteries: Record<string, ChampionMasteryEntry> = {};
+
+  let idx = 0;
+  for (let i = 0; i < doubleOCount && idx < pool.length; i++, idx++) {
+    masteries[pool[idx].id] = { championId: pool[idx].id, rank: 'DOUBLE_O', progress: 40 };
+  }
+  for (let i = 0; i < singleOCount && idx < pool.length; i++, idx++) {
+    masteries[pool[idx].id] = { championId: pool[idx].id, rank: 'SINGLE_O', progress: 25 };
+  }
+  for (let i = 0; i < crossCount && idx < pool.length; i++, idx++) {
+    masteries[pool[idx].id] = { championId: pool[idx].id, rank: 'CROSS', progress: 0 };
+  }
+  return masteries;
+}
+
+function createStarPlayer(tpl: StarPlayerTemplate, clubId: string): Player {
+  const overall = calcOverall(tpl.stats);
+  const masteries: Record<string, ChampionMasteryEntry> = {};
+
+  for (const cid of tpl.godChamps) {
+    masteries[cid] = { championId: cid, rank: 'GOD', progress: 100 };
+  }
+  for (const cid of tpl.doubleOChamps) {
+    if (!masteries[cid]) {
+      masteries[cid] = { championId: cid, rank: 'DOUBLE_O', progress: 60 };
+    }
+  }
+  for (const cid of tpl.singleOChamps) {
+    if (!masteries[cid]) {
+      masteries[cid] = { championId: cid, rank: 'SINGLE_O', progress: 30 };
+    }
+  }
+  for (const cid of tpl.crossChamps) {
+    if (!masteries[cid]) {
+      masteries[cid] = { championId: cid, rank: 'CROSS', progress: 0 };
+    }
+  }
+
+  return {
+    id: nextId('ply'),
+    name: tpl.name,
+    age: tpl.age,
+    nationalityRegionId: tpl.regionId,
+    primaryRole: tpl.role,
+    subRoles: [],
+    potential: 'S',
+    stats: { ...tpl.stats },
+    overall,
+    traits: {
+      goldTraits: [...tpl.goldTraits],
+      blueTraits: [...tpl.blueTraits],
+      redTraits: [...tpl.redTraits],
+    },
+    masteries,
+    clubId,
+    salaryPerYear: estimateSalary(overall),
+    contractYearsLeft: randInt(1, 3),
+    joinedAge: Math.max(16, tpl.age - 3),
+    yearsAtClub: 3,
+    isFranchisePlayer: true,
+    importPenaltyWeeks: 0,
+    fatigue: 0,
+    condition: 'NORMAL',
+    isScouted: true,
+    retiringThisYear: false,
+    isStarPlayer: true,
+  };
+}
+
+interface GeneratePlayerOptions {
+  name?: string;
+  role: Role;
+  regionId: RegionId;
+  clubId: string | null;
+  minOvr: number;
+  maxOvr: number;
+  ageMin?: number;
+  ageMax?: number;
+  potential?: PotentialRank;
+  isScouted?: boolean;
+  isStarPlayer?: boolean;
+}
+
+export function generatePlayer(opts: GeneratePlayerOptions): Player {
+  const targetOvr = randInt(opts.minOvr, opts.maxOvr);
+  const spread = 35;
+  const clampStat = (v: number) => Math.max(400, Math.min(999, v));
+
+  const stats: PlayerBaseStats = {
+    LAN: clampStat(targetOvr + randInt(-spread, spread)),
+    MEC: clampStat(targetOvr + randInt(-spread, spread)),
+    MOV: clampStat(targetOvr + randInt(-spread, spread)),
+    TMF: clampStat(targetOvr + randInt(-spread, spread)),
+    SUR: clampStat(targetOvr + randInt(-spread, spread)),
+    MAC: clampStat(targetOvr + randInt(-spread, spread)),
+  };
+  const overall = calcOverall(stats);
+  const age = randInt(opts.ageMin ?? 17, opts.ageMax ?? 25);
+
+  const potential: PotentialRank =
+    opts.potential ??
+    (overall >= 880 ? 'S' : overall >= 800 ? 'A' : overall >= 720 ? 'B' : 'C');
+
+  const doubleOCount = overall >= 840 ? 2 : overall >= 750 ? 1 : 0;
+  const singleOCount = overall >= 700 ? 2 : 1;
+  const crossCount = overall >= 850 ? 1 : randInt(1, 2);
+
+  const blueTraits: string[] = [];
+  if (overall >= 800 || Math.random() < 0.45) {
+    blueTraits.push(pickRandom(BLUE_TRAIT_POOL));
+  }
+  const redTraits: string[] = [];
+  if (overall < 760 || Math.random() < 0.5) {
+    redTraits.push(pickRandom(RED_TRAIT_POOL));
+  }
+
+  return {
+    id: nextId('ply'),
+    name: opts.name ?? `${pickRandom(FIRST_NAMES)}${randInt(10, 99)}`,
+    age,
+    nationalityRegionId: opts.regionId,
+    primaryRole: opts.role,
+    subRoles: [],
+    potential,
+    stats,
+    overall,
+    traits: {
+      goldTraits: [],
+      blueTraits,
+      redTraits,
+    },
+    masteries: buildMasteriesForRole(opts.role, doubleOCount, singleOCount, crossCount),
+    clubId: opts.clubId,
+    salaryPerYear: estimateSalary(overall),
+    contractYearsLeft: opts.clubId ? randInt(1, 3) : 0,
+    joinedAge: age,
+    yearsAtClub: opts.clubId ? randInt(0, 2) : 0,
+    isFranchisePlayer: false,
+    importPenaltyWeeks: 0,
+    fatigue: 0,
+    condition: 'NORMAL',
+    isScouted: opts.isScouted ?? true,
+    retiringThisYear: false,
+    isStarPlayer: opts.isStarPlayer,
+  };
+}
+
+export function generateStaffCandidate(role: StaffRole, skillLevel: number): StaffMember {
+  const roleLabelMap: Record<StaffRole, string> = {
+    ASSISTANT_COACH: 'アシスタントコーチ',
+    POSITION_COACH: 'ポジションコーチ',
+    DATA_ANALYST: 'データアナリスト',
+    TRAINER: 'メンタル＆フィジカルトレーナー',
+    PR_INTERPRETER: '通訳・広報マネージャー',
+  };
+  const assignedLane = role === 'POSITION_COACH' ? pickRandom(ROLES) : undefined;
+  return {
+    id: nextId('stf'),
+    name: `${pickRandom(FIRST_NAMES)} (${roleLabelMap[role]})`,
+    role,
+    assignedLane,
+    skillLevel,
+    salaryPerYear: skillLevel * 1200,
+    specialtyDescription: assignedLane
+      ? `${assignedLane}ロールの能力成長+25%・熟練度UP`
+      : `${roleLabelMap[role]} Lv.${skillLevel}`,
+  };
+}
+
+function getTierOvrRange(tier: ClubTier, prestige: number, isMajor: boolean): [number, number] {
+  const regionBonus = isMajor ? 20 : 0;
+  if (tier === 1) {
+    const base = 760 + Math.round((prestige - 65) * 3.8) + regionBonus;
+    return [Math.max(750, base - 25), Math.min(945, base + 25)];
+  }
+  if (tier === 2) {
+    const base = 715 + Math.round((prestige - 60) * 1.6) + Math.round(regionBonus * 0.5);
+    return [Math.max(700, base - 25), Math.min(815, base + 20)];
+  }
+  return [625, 715];
+}
+
+/**
+ * 第6週〜第12週 Split 1 のスケジュールを生成 (プレイヤーの所属リーグ + 同地域Tier1/2)
+ */
+export function generateSplitMatchesForLeague(
+  clubs: Club[],
+  weekStart: number,
+  weekEnd: number,
+  competitionName: string,
+  isHardFearless: boolean,
+  format: 'Bo1' | 'Bo3'
+): ScheduledMatch[] {
+  const matches: ScheduledMatch[] = [];
+  const n = clubs.length;
+  if (n < 2) return matches;
+
+  // 総当たりペア生成 (1巡)
+  const pairs: [Club, Club][] = [];
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      pairs.push([clubs[i], clubs[j]]);
+    }
+  }
+
+  const totalWeeks = weekEnd - weekStart + 1;
+  pairs.forEach(([home, away], idx) => {
+    const week = weekStart + (idx % totalWeeks);
+    matches.push({
+      id: nextId('mat'),
+      week,
+      competitionName,
+      homeClubId: home.id,
+      awayClubId: away.id,
+      format,
+      isHardFearless,
+      isCompleted: false,
+    });
+  });
+
+  return matches;
+}
+
+export interface NewGameConfig {
+  playerClubName: string;
+  playerShortName: string;
+  playerRegionId: RegionId;
+}
+
+/**
+ * 全12リージョン・Tier 1 (108クラブ)・Tier 2 (108クラブ)・Tier 3・FA・スタッフを初期生成する
+ */
+export function generateInitialWorld(config: NewGameConfig): GameState {
+  idCounter = 1;
+  const clubs: Record<string, Club> = {};
+  const players: Record<string, Player> = {};
+  const staff: Record<string, StaffMember> = {};
+
+  const starByClubKey = new Map<string, StarPlayerTemplate>();
+  for (const sp of STAR_PLAYERS) {
+    starByClubKey.set(`${sp.regionId}:${sp.clubShortName}`, sp);
+  }
+
+  const regionIds = Object.keys(REGIONS) as RegionId[];
+
+  for (const regionId of regionIds) {
+    const region = REGIONS[regionId];
+    const isMajor = region.category === 'MAJOR';
+    const presets = TIER1_PRESET_CLUBS[regionId];
+
+    // 1. Tier 1 クラブ生成
+    const tier1ClubIds: string[] = [];
+    for (const preset of presets) {
+      const clubId = nextId('clb');
+      tier1ClubIds.push(clubId);
+      const [minOvr, maxOvr] = getTierOvrRange(1, preset.prestige, isMajor);
+      const starterIds = {} as Record<Role, string>;
+
+      const starTpl = starByClubKey.get(`${regionId}:${preset.shortName}`);
+
+      for (const role of ROLES) {
+        let p: Player;
+        if (starTpl && starTpl.role === role) {
+          p = createStarPlayer(starTpl, clubId);
+        } else if (preset.featuredPlayer && preset.featuredPlayer.role === role) {
+          p = generatePlayer({
+            name: preset.featuredPlayer.name,
+            role,
+            regionId,
+            clubId,
+            minOvr: Math.min(935, minOvr + 25),
+            maxOvr: Math.min(955, maxOvr + 30),
+            potential: 'S',
+            isStarPlayer: true,
+          });
+        } else {
+          p = generatePlayer({
+            role,
+            regionId,
+            clubId,
+            minOvr,
+            maxOvr,
+          });
+        }
+        players[p.id] = p;
+        starterIds[role] = p.id;
+      }
+
+      const facLv = Math.min(8, Math.max(4, Math.round((preset.prestige - 55) / 5)));
+      clubs[clubId] = {
+        id: clubId,
+        name: preset.name,
+        shortName: preset.shortName,
+        regionId,
+        tier: 1,
+        isPlayerControlled: false,
+        isAcademyTeam: false,
+        funds: preset.prestige * 1500,
+        fanPopularity: Math.min(999, preset.prestige * 7),
+        facilities: createInitialFacilities(facLv),
+        starterIds,
+        subIds: [],
+        staffIds: [],
+        sponsors: [],
+        championshipPoints: 0,
+        splitWins: 0,
+        splitLosses: 0,
+        splitGameDiff: 0,
+        clubPrestige: preset.prestige,
+      };
+    }
+
+    // 2. Tier 2 クラブ生成 (Tier 1と同数: アカデミー枠 + 独立系クラブ)
+    const academyCount = Math.max(2, Math.floor(region.tier2Count * 0.4));
+    for (let i = 0; i < region.tier2Count; i++) {
+      const isAcademy = i < academyCount;
+      const parentPreset = presets[i];
+      const clubId = nextId('clb');
+      const clubName = isAcademy
+        ? `${parentPreset.name} Academy`
+        : `${regionId} Challengers #${i - academyCount + 1}`;
+      const shortName = isAcademy
+        ? `${parentPreset.shortName}A`
+        : `${regionId}C${i - academyCount + 1}`;
+      const prestige = isAcademy ? 62 : randInt(52, 66);
+      const [minOvr, maxOvr] = getTierOvrRange(2, prestige, isMajor);
+
+      const starterIds = {} as Record<Role, string>;
+      for (const role of ROLES) {
+        const p = generatePlayer({
+          role,
+          regionId,
+          clubId,
+          minOvr,
+          maxOvr,
+          ageMin: 16,
+          ageMax: 22,
+        });
+        players[p.id] = p;
+        starterIds[role] = p.id;
+      }
+
+      clubs[clubId] = {
+        id: clubId,
+        name: clubName,
+        shortName,
+        regionId,
+        tier: 2,
+        isPlayerControlled: false,
+        isAcademyTeam: isAcademy,
+        parentClubId: isAcademy ? tier1ClubIds[i] : undefined,
+        funds: 35000,
+        fanPopularity: isAcademy ? 120 : randInt(40, 100),
+        facilities: createInitialFacilities(2),
+        starterIds,
+        subIds: [],
+        staffIds: [],
+        sponsors: [],
+        championshipPoints: 0,
+        splitWins: 0,
+        splitLosses: 0,
+        splitGameDiff: 0,
+        clubPrestige: prestige,
+      };
+    }
+  }
+
+  // 3. Tier 3 クラブ生成 (プレイヤー所属リージョンにプレイヤークラブ + ライバル7クラブ)
+  const playerRegion = REGIONS[config.playerRegionId];
+  const playerClubId = nextId('clb');
+  const playerStarterIds = {} as Record<Role, string>;
+  for (const role of ROLES) {
+    const p = generatePlayer({
+      role,
+      regionId: config.playerRegionId,
+      clubId: playerClubId,
+      minOvr: 625,
+      maxOvr: 710,
+      ageMin: 17,
+      ageMax: 21,
+      potential: Math.random() < 0.3 ? 'A' : 'B',
+      isScouted: true,
+    });
+    players[p.id] = p;
+    playerStarterIds[role] = p.id;
+  }
+
+  // 初期ポジションコーチ1枠のみ雇用状態
+  const initialCoach = generateStaffCandidate('POSITION_COACH', 1);
+  staff[initialCoach.id] = initialCoach;
+
+  clubs[playerClubId] = {
+    id: playerClubId,
+    name: config.playerClubName || 'Valoria Rising',
+    shortName: (config.playerShortName || 'VLR').toUpperCase().slice(0, 5),
+    regionId: config.playerRegionId,
+    tier: 3,
+    isPlayerControlled: true,
+    isAcademyTeam: false,
+    funds: 15000, // Step 2 初期資金 15,000 Cr
+    fanPopularity: 10, // Step 2 初期ファン人気度 10
+    facilities: createInitialFacilities(1),
+    starterIds: playerStarterIds,
+    subIds: [],
+    staffIds: [initialCoach.id],
+    sponsors: [],
+    championshipPoints: 0,
+    splitWins: 0,
+    splitLosses: 0,
+    splitGameDiff: 0,
+    clubPrestige: 20,
+  };
+
+  const tier3ClubsForSchedule: Club[] = [clubs[playerClubId]];
+  for (let i = 1; i <= 7; i++) {
+    const rivalId = nextId('clb');
+    const starterIds = {} as Record<Role, string>;
+    for (const role of ROLES) {
+      const p = generatePlayer({
+        role,
+        regionId: config.playerRegionId,
+        clubId: rivalId,
+        minOvr: 620,
+        maxOvr: 715,
+      });
+      players[p.id] = p;
+      starterIds[role] = p.id;
+    }
+    const rivalClub: Club = {
+      id: rivalId,
+      name: `${config.playerRegionId} Open Team #${i}`,
+      shortName: `OP${i}`,
+      regionId: config.playerRegionId,
+      tier: 3,
+      isPlayerControlled: false,
+      isAcademyTeam: false,
+      funds: 15000,
+      fanPopularity: randInt(10, 35),
+      facilities: createInitialFacilities(1),
+      starterIds,
+      subIds: [],
+      staffIds: [],
+      sponsors: [],
+      championshipPoints: 0,
+      splitWins: 0,
+      splitLosses: 0,
+      splitGameDiff: 0,
+      clubPrestige: randInt(18, 30),
+    };
+    clubs[rivalId] = rivalClub;
+    tier3ClubsForSchedule.push(rivalClub);
+  }
+
+  // 4. FA市場・アマチュアスカウトプール・スタッフ候補生成
+  const freeAgentIds: string[] = [];
+  for (let i = 0; i < 20; i++) {
+    const role = ROLES[i % ROLES.length];
+    const p = generatePlayer({
+      role,
+      regionId: config.playerRegionId,
+      clubId: null,
+      minOvr: 660,
+      maxOvr: 785,
+      isScouted: true,
+    });
+    players[p.id] = p;
+    freeAgentIds.push(p.id);
+  }
+
+  const scoutPoolIds: string[] = [];
+  for (let i = 0; i < 15; i++) {
+    const role = ROLES[i % ROLES.length];
+    const p = generatePlayer({
+      role,
+      regionId: config.playerRegionId,
+      clubId: null,
+      minOvr: 630,
+      maxOvr: 760,
+      ageMin: 16,
+      ageMax: 19,
+      potential: Math.random() < 0.25 ? 'S' : Math.random() < 0.5 ? 'A' : 'B',
+      isScouted: false, // 調査完了で能力・ポテンシャル・隠れ赤特が判明
+    });
+    players[p.id] = p;
+    scoutPoolIds.push(p.id);
+  }
+
+  const availableStaffIds: string[] = [];
+  const staffRoles: StaffRole[] = [
+    'ASSISTANT_COACH',
+    'POSITION_COACH',
+    'DATA_ANALYST',
+    'TRAINER',
+    'PR_INTERPRETER',
+  ];
+  for (const sr of staffRoles) {
+    const s = generateStaffCandidate(sr, randInt(1, 3));
+    staff[s.id] = s;
+    availableStaffIds.push(s.id);
+  }
+
+  // 5. Split 1 スケジュール生成 (第6週〜第12週)
+  const schedule = generateSplitMatchesForLeague(
+    tier3ClubsForSchedule,
+    6,
+    12,
+    `${playerRegion.name} Open League - Split 1`,
+    playerRegion.isAlwaysHardFearless,
+    'Bo3'
+  );
+
+  return {
+    version: '1.0.0',
+    year: 2027,
+    currentWeek: 1,
+    currentPhase: 'OFFSEASON',
+    commandsRemainingThisWeek: 2,
+    playerClubId,
+    playerRegionId: config.playerRegionId,
+    clubs,
+    players,
+    staff,
+    freeAgentIds,
+    scoutPoolIds,
+    availableStaffIds,
+    schedule,
+    newsLog: [
+      {
+        week: 1,
+        year: 2027,
+        message: `${config.playerClubName} が ${playerRegion.fullName} (Tier 3) に新規参戦しました！初期資金 15,000 Cr。`,
+        type: 'INFO',
+      },
+    ],
+    isGameOver: false,
+  };
+}

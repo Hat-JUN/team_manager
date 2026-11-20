@@ -1,0 +1,342 @@
+// ============================================================================
+// 2027 LoL eSports クラブ経営＆ドラフトシミュレーション 型定義
+// ============================================================================
+
+export type Role = 'TOP' | 'JG' | 'MID' | 'ADC' | 'SUP';
+
+export type Archetype = 'DIVE' | 'POKE' | 'PROTECT' | 'CONTROL' | 'SPLIT';
+
+export type PowerSpike = 'EARLY' | 'EARLY_MID' | 'MID' | 'MID_LATE' | 'LATE';
+
+export type ChampionMasteryRank =
+  | 'GOD'      // 【神域】 +25
+  | 'DOUBLE_O' // 【◎】   +15
+  | 'SINGLE_O' // 【○】   +7
+  | 'NONE'     // 【無印】  0
+  | 'CROSS';   // 【×】   -20
+
+export interface Champion {
+  id: string;
+  name: string;
+  roles: Role[];
+  isFlex: boolean;
+  archetype: Archetype;
+  spike: PowerSpike;
+  description: string;
+  /** 1対1ハードカウンター：有利な相手チャンピオンID (LAN/MEC +18) */
+  advantageAgainstId: string;
+  /** 1対1ハードカウンター：天敵となる相手チャンピオンID (LAN/MEC -18) */
+  disadvantageAgainstId: string;
+}
+
+// ============================================================================
+// 選手・ステータス・特殊能力
+// ============================================================================
+
+export type PotentialRank = 'S' | 'A' | 'B' | 'C';
+
+export type PlayerCondition =
+  | 'GREAT'   // 絶好調
+  | 'GOOD'    // 好調
+  | 'NORMAL'  // 普通
+  | 'BAD'     // 不調
+  | 'SLUMP';  // 体調不良・スランプ
+
+export interface PlayerBaseStats {
+  /** レーン戦 (1-999) */
+  LAN: number;
+  /** メカニクス (1-999) */
+  MEC: number;
+  /** マップ移動・ガンク (1-999) */
+  MOV: number;
+  /** 集団戦 (1-999) */
+  TMF: number;
+  /** 生存・視界 (1-999) */
+  SUR: number;
+  /** マクロ・コール (1-999) */
+  MAC: number;
+}
+
+export interface PlayerTraits {
+  /** 金特（固有の超特殊能力名） */
+  goldTraits: string[];
+  /** 青特（プラス特性名） */
+  blueTraits: string[];
+  /** 赤特（マイナス特性名） */
+  redTraits: string[];
+}
+
+export interface ChampionMasteryEntry {
+  championId: string;
+  rank: ChampionMasteryRank;
+  /** 次のランクへの熟練度進捗 (0-100) */
+  progress: number;
+}
+
+export interface Player {
+  id: string;
+  name: string;
+  age: number;
+  nationalityRegionId: RegionId;
+  primaryRole: Role;
+  subRoles: Role[];
+  potential: PotentialRank;
+  stats: PlayerBaseStats;
+  /** 総合値（6能力平均） */
+  overall: number;
+  traits: PlayerTraits;
+  /** チャンピオン熟練度マップ (championId -> entry) */
+  masteries: Record<string, ChampionMasteryEntry>;
+  /** 契約関連 */
+  clubId: string | null;
+  salaryPerYear: number;
+  contractYearsLeft: number;
+  /** 18歳以下から2年以上在籍で獲得する生え抜き特典 */
+  joinedAge: number;
+  yearsAtClub: number;
+  isFranchisePlayer: boolean;
+  /** 外国人枠適応ペナルティ残り週数 (0なら適応済み) */
+  importPenaltyWeeks: number;
+  /** コンディション・疲労 */
+  fatigue: number; // 0-100
+  condition: PlayerCondition;
+  /** スカウト情報開示状態 (trueなら正確な能力・ポテンシャル・隠れ赤特が判明) */
+  isScouted: boolean;
+  /** 引退表明フラグ */
+  retiringThisYear: boolean;
+  /** スター選手 / 注目選手フラグ */
+  isStarPlayer?: boolean;
+}
+
+// ============================================================================
+// スタッフシステム（全5役職・最大合計14枠）
+// ============================================================================
+
+export type StaffRole =
+  | 'ASSISTANT_COACH'  // 最大3枠 (戦術分析ラボ Lv.2/5/8)
+  | 'POSITION_COACH'   // 最大5枠 (練習ルーム Lv.1初期1枠 + Lv.2/4/6/8)
+  | 'DATA_ANALYST'     // 最大3枠 (戦術分析ラボ Lv.3/6/8)
+  | 'TRAINER'          // 最大2枠 (メディカル＆ケア室 Lv.2/6)
+  | 'PR_INTERPRETER';  // 最大1枠 (スカウトネットワーク Lv.2)
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  role: StaffRole;
+  /** ポジションコーチの場合の担当ロール */
+  assignedLane?: Role;
+  skillLevel: number; // 1-5
+  salaryPerYear: number;
+  specialtyDescription: string;
+  /** 引退選手から転身した場合の伝授可能特能 */
+  teachableTrait?: string;
+}
+
+// ============================================================================
+// クラブ経営・施設・スポンサー
+// ============================================================================
+
+export type FacilityType =
+  | 'PRACTICE_ROOM'     // 練習ルーム
+  | 'TACTICAL_LAB'      // 戦術分析ラボ
+  | 'MEDICAL_CARE'      // メディカル＆ケア室
+  | 'MENTAL_TRAINING'   // メンタルトレーニング室
+  | 'ACADEMY_WING'      // アカデミー棟
+  | 'SCOUT_NETWORK'     // スカウトネットワーク
+  | 'MEDIA_STUDIO';     // 配信・広報スタジオ
+
+export type FacilityLevels = Record<FacilityType, number>; // 各1〜8
+
+export type SponsorType = 'PR_COOP' | 'PERFORMANCE' | 'PATRON';
+
+export interface SponsorContract {
+  id: string;
+  name: string;
+  type: SponsorType;
+  /** 契約金（一括または分割） */
+  signingBonus: number;
+  /** 目標達成報酬 */
+  successReward: number;
+  /** 広報協力型：必要PRコマンド回数 */
+  requiredPrCommands?: number;
+  completedPrCommands?: number;
+  /** 成績連動型：達成条件キー */
+  targetCondition?: 'PROMOTION' | 'PLAYOFF' | 'INTERNATIONAL' | 'WORLDS_TOP8';
+  targetLabel: string;
+  expiresWeek: number;
+  isResolved: boolean;
+}
+
+export type ClubTier = 1 | 2 | 3;
+
+export interface Club {
+  id: string;
+  name: string;
+  shortName: string;
+  regionId: RegionId;
+  tier: ClubTier;
+  isPlayerControlled: boolean;
+  /** 2部所属の1部アカデミーチームか（昇格不可） */
+  isAcademyTeam: boolean;
+  parentClubId?: string;
+  /** 経営リソース */
+  funds: number; // Cr
+  fanPopularity: number; // 0-999
+  facilities: FacilityLevels;
+  /** ロスター（ID配列） */
+  starterIds: Record<Role, string>;
+  subIds: string[];
+  staffIds: string[];
+  sponsors: SponsorContract[];
+  /** シーズン成績 */
+  championshipPoints: number;
+  splitWins: number;
+  splitLosses: number;
+  splitGameDiff: number;
+  /** クラブ総合力目安 (AIクラブ簡易参照用) */
+  clubPrestige: number; // 1-100
+}
+
+// ============================================================================
+// リージョン・シーズン・大会スケジュール
+// ============================================================================
+
+export type RegionId =
+  // 6大メジャーリージョン
+  | 'VCL' | 'ASL' | 'FPL' | 'ECL' | 'UPG' | 'NEC'
+  // 6マイナーリージョン
+  | 'HGL' | 'KCL' | 'SBL' | 'ZPL' | 'MBL' | 'RPL';
+
+export type RegionCategory = 'MAJOR' | 'MINOR';
+
+export type LeagueFormatType =
+  | 'BO3_DOUBLE_RR'
+  | 'BO3_2GROUP_SINGLE_RR'
+  | 'BO3_2STAGE_UPPER_LOWER'
+  | 'BO1_DOUBLE_RR'
+  | 'BO1_TRIPLE_RR'
+  | 'BO1_SINGLE_RR'
+  | 'BO3_2DIV_INTERLEAGUE'
+  | 'BO3_SINGLE_RR'
+  | 'BO3_GSL'
+  | 'BO3_SWISS'
+  | 'BO3_TRIPLE_RR';
+
+export interface RegionConfig {
+  id: RegionId;
+  name: string;
+  fullName: string;
+  category: RegionCategory;
+  tier1Count: number;
+  tier2Count: number;
+  isAlwaysHardFearless: boolean;
+  nationsUnionId: string;
+  description: string;
+  splitFormats: {
+    split1: LeagueFormatType;
+    split2: LeagueFormatType;
+    split3: LeagueFormatType;
+  };
+}
+
+export type SeasonPhase =
+  | 'OFFSEASON'          // 第1〜5週
+  | 'SPLIT_1'            // 第6〜12週
+  | 'SPRING_CLASH'       // 第13〜16週
+  | 'SPLIT_2'            // 第17〜28週
+  | 'MSI'                // 第29〜32週
+  | 'SPLIT_3'            // 第33〜41週
+  | 'PROMOTION'          // 第42〜44週
+  | 'NATIONS_FESTIVAL'   // 第45〜47週
+  | 'WORLDS'             // 第48〜51週
+  | 'AWARDS_SETTLEMENT'; // 第52週
+
+export type SeriesFormat = 'Bo1' | 'Bo3' | 'Bo5' | 'Bo7';
+
+export interface ScheduledMatch {
+  id: string;
+  week: number;
+  competitionName: string;
+  homeClubId: string;
+  awayClubId: string;
+  format: SeriesFormat;
+  isHardFearless: boolean;
+  isBlindPickGame7?: boolean;
+  isCompleted: boolean;
+  winnerClubId?: string;
+  homeScore?: number;
+  awayScore?: number;
+}
+
+// ============================================================================
+// 平日コマンド・試合エンジン・ドラフト
+// ============================================================================
+
+export type WeekdayCommandType =
+  | 'TEAM_SCRIM'       // チームスクリム (TMF/MAC上昇)
+  | 'INDIVIDUAL_DRILL' // 個人メカニクス特訓 (LAN/MEC/MOV上昇)
+  | 'CHAMPION_GRIND'   // チャンピオン特訓 (熟練度UP)
+  | 'TACTICAL_MEETING' // 戦術ミーティング (SUR/MAC & ドラフト予測UP)
+  | 'MENTAL_CARE'      // メンタル＆フィジカルケア (疲労回復 & 赤特消去)
+  | 'STREAM_PR';       // 配信・ファン交流 (人気UP & PRノルマ消化)
+
+export interface DraftSelection {
+  blueBans: string[];
+  redBans: string[];
+  bluePicks: Partial<Record<Role, string>>;
+  redPicks: Partial<Record<Role, string>>;
+  fearlessLockedIds: string[];
+}
+
+export interface MatchTurnLog {
+  turn: 1 | 2 | 3 | 4 | 5 | 6;
+  minuteLabel: string;
+  title: string;
+  blueScore: number;
+  redScore: number;
+  goldDiff: number; // +ならBlue有利, -ならRed有利
+  events: string[];
+  objectives: {
+    blueDragons: number;
+    redDragons: number;
+    heraldWinner?: 'BLUE' | 'RED';
+    baronWinner?: 'BLUE' | 'RED';
+    soulWinner?: 'BLUE' | 'RED';
+    elderWinner?: 'BLUE' | 'RED';
+  };
+}
+
+export interface SingleGameResult {
+  gameNumber: number;
+  winnerSide: 'BLUE' | 'RED';
+  isEarlyWin: boolean;
+  isOvertime: boolean;
+  durationMinutes: number;
+  turns: MatchTurnLog[];
+  bluePicks: Record<Role, string>;
+  redPicks: Record<Role, string>;
+}
+
+// ============================================================================
+// ゲーム全体状態 (セーブデータルート)
+// ============================================================================
+
+export interface GameState {
+  version: string;
+  year: number;
+  currentWeek: number; // 1〜52
+  currentPhase: SeasonPhase;
+  commandsRemainingThisWeek: number; // 最大2
+  playerClubId: string;
+  playerRegionId: RegionId;
+  clubs: Record<string, Club>;
+  players: Record<string, Player>;
+  staff: Record<string, StaffMember>;
+  freeAgentIds: string[];
+  scoutPoolIds: string[];
+  availableStaffIds: string[];
+  schedule: ScheduledMatch[];
+  /** 年間ログ・ニュース */
+  newsLog: { week: number; year: number; message: string; type: 'INFO' | 'MATCH' | 'FINANCE' | 'AWARD' }[];
+  isGameOver: boolean;
+}
