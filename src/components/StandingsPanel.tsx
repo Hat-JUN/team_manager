@@ -2,12 +2,13 @@
 
 import React, { useState } from 'react';
 import { REGIONS } from '@/data/regions';
-import { Club, RegionId, TournamentRecord } from '@/types/game';
+import { Club, RegionId, ScheduledMatch, TournamentRecord } from '@/types/game';
 
 interface StandingsPanelProps {
   clubs: Record<string, Club>;
   playerClubId: string;
   playerRegionId: RegionId;
+  schedule?: ScheduledMatch[];
   tournamentHistory?: TournamentRecord[];
 }
 
@@ -15,6 +16,7 @@ export default function StandingsPanel({
   clubs,
   playerClubId,
   playerRegionId,
+  schedule = [],
   tournamentHistory = [],
 }: StandingsPanelProps) {
   const playerClub = clubs[playerClubId];
@@ -26,11 +28,115 @@ export default function StandingsPanel({
     .sort((a, b) => {
       if (b.splitWins !== a.splitWins) return b.splitWins - a.splitWins;
       if (b.splitGameDiff !== a.splitGameDiff) return b.splitGameDiff - a.splitGameDiff;
-      return b.clubPrestige - a.clubPrestige;
+      return b.championshipPoints - a.championshipPoints;
     });
 
+  // プレイオフ / シーズンファイナル / プロモーション / 国際大会マッチ抽出
+  const bracketMatches = schedule.filter(
+    (m) =>
+      m.competitionName.includes('プレイオフ') ||
+      m.competitionName.includes('シーズンファイナル') ||
+      m.competitionName.includes('プロモーション') ||
+      m.competitionName.includes('Spring Clash') ||
+      m.competitionName.includes('MSI') ||
+      m.competitionName.includes('Worlds')
+  );
+
+  const seasonFinalsMatches = bracketMatches.filter((m) =>
+    m.competitionName.includes('シーズンファイナル')
+  );
+  const otherPlayoffMatches = bracketMatches.filter(
+    (m) => !m.competitionName.includes('シーズンファイナル')
+  );
+
+  const renderMatchCard = (m: ScheduledMatch) => {
+    const home = clubs[m.homeClubId];
+    const away = clubs[m.awayClubId];
+    if (!home || !away) return null;
+    const homeWon = m.isCompleted && m.winnerClubId === home.id;
+    const awayWon = m.isCompleted && m.winnerClubId === away.id;
+
+    return (
+      <div
+        key={m.id}
+        className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs space-y-1.5"
+      >
+        <div className="flex justify-between text-[10px] font-mono text-amber-400">
+          <span className="truncate">{m.competitionName}</span>
+          <span>W{m.week} ({m.format})</span>
+        </div>
+        <div
+          className={`flex justify-between items-center px-2 py-1 rounded ${
+            homeWon ? 'bg-emerald-500/15 text-emerald-300 font-bold' : 'text-slate-200'
+          }`}
+        >
+          <span>
+            [{home.shortName}] {home.name}
+          </span>
+          <span className="font-mono">{m.isCompleted ? m.homeScore : '-'}</span>
+        </div>
+        <div
+          className={`flex justify-between items-center px-2 py-1 rounded ${
+            awayWon ? 'bg-emerald-500/15 text-emerald-300 font-bold' : 'text-slate-200'
+          }`}
+        >
+          <span>
+            [{away.shortName}] {away.name}
+          </span>
+          <span className="font-mono">{m.isCompleted ? m.awayScore : '-'}</span>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      {/* プレイオフ / シーズンファイナル トーナメント表 */}
+      {bracketMatches.length > 0 && (
+        <div className="rounded-xl border border-amber-500/40 bg-slate-900 p-4 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-bold text-amber-300 text-sm">
+              🏆 トーナメント表（プレイオフ / シーズンファイナル / 大会ブラケット）
+            </h3>
+            <span className="text-[11px] text-slate-400">進行中・確定済カード</span>
+          </div>
+
+          {seasonFinalsMatches.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-slate-200">
+                シーズンファイナル（4チーム・ダブルエリミネーション Bo5）
+              </p>
+              <div className="grid md:grid-cols-3 gap-3">
+                <div className="space-y-2">
+                  <p className="text-[11px] font-mono text-sky-300">Round 1 (M1 / M2)</p>
+                  {seasonFinalsMatches
+                    .filter((m) => m.competitionName.includes('M1') || m.competitionName.includes('M2'))
+                    .map(renderMatchCard)}
+                </div>
+                <div className="space-y-2">
+                  <p className="text-[11px] font-mono text-amber-300">Upper決勝(M3) / Lower(M4)</p>
+                  {seasonFinalsMatches
+                    .filter((m) => m.competitionName.includes('M3') || m.competitionName.includes('M4'))
+                    .map(renderMatchCard)}
+                </div>
+                <div className="space-y-2">
+                  <p className="text-[11px] font-mono text-emerald-300">最終進出決定戦 (M5)</p>
+                  {seasonFinalsMatches
+                    .filter((m) => m.competitionName.includes('M5'))
+                    .map(renderMatchCard)}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {otherPlayoffMatches.length > 0 && (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {otherPlayoffMatches.map(renderMatchCard)}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">
           {(Object.keys(REGIONS) as RegionId[]).map((rid) => (

@@ -748,6 +748,7 @@ export default function Home() {
             clubs={gameState.clubs}
             playerClubId={gameState.playerClubId}
             playerRegionId={gameState.playerRegionId}
+            schedule={gameState.schedule}
             tournamentHistory={gameState.tournamentHistory}
           />
         )}

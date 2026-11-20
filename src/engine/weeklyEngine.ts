@@ -858,10 +858,16 @@ export function advanceWeek(state: GameState): GameState {
         nextPlayers[pid] = p;
       }
 
-      pClub.splitWins = 0;
-      pClub.splitLosses = 0;
-      pClub.splitGameDiff = 0;
-      nextClubs[pClub.id] = pClub;
+      // 全クラブのシーズン成績・年間サーキットポイント(CP)を新年度用にリセット
+      for (const cid of Object.keys(nextClubs)) {
+        nextClubs[cid] = {
+          ...nextClubs[cid],
+          championshipPoints: 0,
+          splitWins: 0,
+          splitLosses: 0,
+          splitGameDiff: 0,
+        };
+      }
 
       nextYear += 1;
       nextWeek = 1;
