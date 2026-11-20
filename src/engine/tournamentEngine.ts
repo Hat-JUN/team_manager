@@ -245,17 +245,26 @@ export function processSeasonTransitions(
   }
 
   // ========================================================================
-  // W16終了 -> W17: Split 2 開幕
+  // W16終了 -> W17: Split 2 開幕 (Split 1 順位別 CP 付与)
   // ========================================================================
   if (completedWeek === 16) {
-    for (const c of Object.values(nextClubs)) {
-      nextClubs[c.id] = {
-        ...c,
-        championshipPoints: c.championshipPoints + c.splitWins * 10,
-        splitWins: 0,
-        splitLosses: 0,
-        splitGameDiff: 0,
-      };
+    const sp1Bonus = [100, 70, 50, 35, 25, 18, 12, 8];
+    for (const rid of regionIds) {
+      for (const t of [1, 2, 3] as const) {
+        const list = getSortedClubs(
+          Object.values(nextClubs).filter((c) => c.regionId === rid && c.tier === t)
+        );
+        list.forEach((c, idx) => {
+          const rankPts = sp1Bonus[idx] ?? c.splitWins * 5;
+          nextClubs[c.id] = {
+            ...c,
+            championshipPoints: c.championshipPoints + rankPts + c.splitWins * 3,
+            splitWins: 0,
+            splitLosses: 0,
+            splitGameDiff: 0,
+          };
+        });
+      }
     }
     const matches = generateSplitMatchesForLeague(
       sameTierClubs(),
@@ -269,7 +278,7 @@ export function processSeasonTransitions(
     logs.unshift({
       week: 17,
       year: state.year,
-      message: `⚔️ Split 2（Spring）が開幕しました！`,
+      message: `⚔️ Split 2（Spring）が開幕しました！（Split 1 サーキットポイント確定）`,
       type: 'INFO',
     });
   }
@@ -314,17 +323,26 @@ export function processSeasonTransitions(
   }
 
   // ========================================================================
-  // W32終了 -> W33: Split 3 開幕
+  // W32終了 -> W33: Split 3 開幕 (Split 2 順位別 CP 付与)
   // ========================================================================
   if (completedWeek === 32) {
-    for (const c of Object.values(nextClubs)) {
-      nextClubs[c.id] = {
-        ...c,
-        championshipPoints: c.championshipPoints + c.splitWins * 15,
-        splitWins: 0,
-        splitLosses: 0,
-        splitGameDiff: 0,
-      };
+    const sp2Bonus = [130, 90, 65, 45, 30, 22, 15, 10];
+    for (const rid of regionIds) {
+      for (const t of [1, 2, 3] as const) {
+        const list = getSortedClubs(
+          Object.values(nextClubs).filter((c) => c.regionId === rid && c.tier === t)
+        );
+        list.forEach((c, idx) => {
+          const rankPts = sp2Bonus[idx] ?? c.splitWins * 7;
+          nextClubs[c.id] = {
+            ...c,
+            championshipPoints: c.championshipPoints + rankPts + c.splitWins * 4,
+            splitWins: 0,
+            splitLosses: 0,
+            splitGameDiff: 0,
+          };
+        });
+      }
     }
     const matches = generateSplitMatchesForLeague(
       sameTierClubs(),
@@ -338,56 +356,128 @@ export function processSeasonTransitions(
     logs.unshift({
       week: 33,
       year: state.year,
-      message: `🔥 年間集大成 Split 3（Summer）が開幕！昇格戦・Worlds代表を懸けた戦いが始まります。`,
+      message: `🔥 年間集大成 Split 3（Summer）が開幕！シーズンファイナル（SP3王者＋年間CP上位3枠）を懸けた戦いが始まります。`,
       type: 'INFO',
     });
   }
 
   // ========================================================================
-  // W41終了 -> W42: 10月プロモーション（昇降格入れ替え戦 Bo5）
+  // W40終了 -> W41: Tier 2/3 シーズンファイナル (4チーム ダブルエリミネーション Bo5)
   // ========================================================================
-  if (completedWeek === 41) {
-    const myLeague = getSortedClubs(sameTierClubs());
-    const myRank = myLeague.findIndex((c) => c.id === pClub.id) + 1;
+  if (completedWeek === 40 && pClub.tier >= 2) {
+    // Split 3 CP 加算
+    const sp3Bonus = [160, 110, 80, 55, 35, 25, 15, 10];
+    const poolRaw = sameTierClubs().filter((c) => (pClub.tier === 2 ? !c.isAcademyTeam : true));
+    const sortedSp3 = getSortedClubs(poolRaw);
+    sortedSp3.forEach((c, idx) => {
+      nextClubs[c.id] = {
+        ...nextClubs[c.id],
+        championshipPoints: nextClubs[c.id].championshipPoints + (sp3Bonus[idx] ?? 0),
+      };
+    });
 
-    if (pClub.tier === 3 && myRank <= 2) {
-      const tier2Bottom = getSortedClubs(
+    // 第1シード: Split 3 プレイオフ決勝勝者 (なければ Split 3 1位)
+    const sp3FinalMatch = nextSchedule.find(
+      (m) => m.week === 40 && m.competitionName.includes('Split 3 プレイオフ決勝') && m.isCompleted
+    );
+    const seed1 =
+      (sp3FinalMatch?.winnerClubId ? nextClubs[sp3FinalMatch.winnerClubId] : undefined) ??
+      sortedSp3[0];
+
+    // 第2〜4シード: SP3王者を除いた年間CP上位3チーム
+    const cpRanked = poolRaw
+      .filter((c) => c.id !== seed1.id)
+      .sort((a, b) => nextClubs[b.id].championshipPoints - nextClubs[a.id].championshipPoints);
+
+    const seed2 = cpRanked[0] ?? sortedSp3[1];
+    const seed3 = cpRanked[1] ?? sortedSp3[2];
+    const seed4 = cpRanked[2] ?? sortedSp3[3];
+
+    if (seed1 && seed2 && seed3 && seed4) {
+      // M1 (Seed1 vs Seed4) / M2 (Seed2 vs Seed3) を W41 に生成
+      nextSchedule.push(
+        makeMatch(41, 'シーズンファイナル M1 [勝者側1回戦 Bo5]', seed1.id, seed4.id, 'Bo5', true),
+        makeMatch(41, 'シーズンファイナル M2 [勝者側1回戦 Bo5]', seed2.id, seed3.id, 'Bo5', true)
+      );
+      const inFinals = [seed1.id, seed2.id, seed3.id, seed4.id].includes(pClub.id);
+      logs.unshift({
+        week: 41,
+        year: state.year,
+        message: inFinals
+          ? `🏆 ${pClub.name} が『シーズンファイナル (4チームDE・Bo5)』へ進出！（出場: #1 ${seed1.shortName}, #2 ${seed2.shortName}, #3 ${seed3.shortName}, #4 ${seed4.shortName}）`
+          : `📋 シーズンファイナル開幕（#1 ${seed1.shortName}, #2 ${seed2.shortName}, #3 ${seed3.shortName}, #4 ${seed4.shortName}）。${pClub.name} は敗退しました。`,
+        type: inFinals ? 'AWARD' : 'INFO',
+      });
+    }
+  }
+
+  // ========================================================================
+  // W41終了 -> W42: シーズンファイナル M3(勝者決勝) & M4(敗者1回戦)
+  // ========================================================================
+  if (completedWeek === 41 && pClub.tier >= 2) {
+    const m1 = nextSchedule.find((m) => m.week === 41 && m.competitionName.includes('シーズンファイナル M1'));
+    const m2 = nextSchedule.find((m) => m.week === 41 && m.competitionName.includes('シーズンファイナル M2'));
+    if (m1?.winnerClubId && m2?.winnerClubId) {
+      const m1Loser = m1.winnerClubId === m1.homeClubId ? m1.awayClubId : m1.homeClubId;
+      const m2Loser = m2.winnerClubId === m2.homeClubId ? m2.awayClubId : m2.homeClubId;
+      nextSchedule.push(
+        makeMatch(42, 'シーズンファイナル M3 [勝者側決勝 Bo5]', m1.winnerClubId, m2.winnerClubId, 'Bo5', true),
+        makeMatch(42, 'シーズンファイナル M4 [敗者側1回戦 Bo5]', m1Loser, m2Loser, 'Bo5', true)
+      );
+    }
+  }
+
+  // ========================================================================
+  // W42終了 -> W43: シーズンファイナル M5(最終進出決定戦) & プロモ1枠目
+  // ========================================================================
+  if (completedWeek === 42 && pClub.tier >= 2) {
+    const m3 = nextSchedule.find((m) => m.week === 42 && m.competitionName.includes('シーズンファイナル M3'));
+    const m4 = nextSchedule.find((m) => m.week === 42 && m.competitionName.includes('シーズンファイナル M4'));
+    if (m3?.winnerClubId && m4?.winnerClubId) {
+      const m3Loser = m3.winnerClubId === m3.homeClubId ? m3.awayClubId : m3.homeClubId;
+      nextSchedule.push(
+        makeMatch(43, 'シーズンファイナル M5 [最終進出決定戦 Bo5]', m3Loser, m4.winnerClubId, 'Bo5', true)
+      );
+      if (m3.winnerClubId === pClub.id) {
+        const upperBottom = getSortedClubs(
+          Object.values(nextClubs).filter(
+            (c) => c.regionId === pClub.regionId && c.tier === pClub.tier - 1 && (pClub.tier - 1 === 2 ? !c.isAcademyTeam : true)
+          )
+        ).slice(-2);
+        const opp = upperBottom[0] ?? nextClubs[m3Loser];
+        nextSchedule.push(
+          makeMatch(44, `10月プロモーション (Tier ${pClub.tier - 1} 昇格入れ替え戦 Bo5)`, pClub.id, opp.id, 'Bo5', region.isAlwaysHardFearless)
+        );
+        logs.unshift({
+          week: 43,
+          year: state.year,
+          message: `🎉 ${pClub.name} が勝者側決勝(M3)を制し、10月プロモーション進出1枠目を獲得！`,
+          type: 'AWARD',
+        });
+      }
+    }
+  }
+
+  // ========================================================================
+  // W43終了 -> W44: M5勝者のプロモーション入れ替え戦生成
+  // ========================================================================
+  if (completedWeek === 43 && pClub.tier >= 2) {
+    const m5 = nextSchedule.find((m) => m.week === 43 && m.competitionName.includes('シーズンファイナル M5'));
+    if (m5?.winnerClubId === pClub.id) {
+      const upperBottom = getSortedClubs(
         Object.values(nextClubs).filter(
-          (c) => c.regionId === pClub.regionId && c.tier === 2 && !c.isAcademyTeam
+          (c) => c.regionId === pClub.regionId && c.tier === pClub.tier - 1 && (pClub.tier - 1 === 2 ? !c.isAcademyTeam : true)
         )
       ).slice(-2);
-      const opponent = tier2Bottom[0] ?? myLeague[1];
+      const opp = upperBottom[1] ?? upperBottom[0] ?? pClub;
       nextSchedule.push(
-        makeMatch(42, '10月プロモーション (Tier 2 昇格戦 Bo5)', pClub.id, opponent.id, 'Bo5', region.isAlwaysHardFearless),
-        makeMatch(43, '10月プロモーション (Tier 2 昇格決定戦 Bo5)', pClub.id, tier2Bottom[1]?.id ?? opponent.id, 'Bo5', region.isAlwaysHardFearless)
+        makeMatch(44, `10月プロモーション (Tier ${pClub.tier - 1} 昇格入れ替え戦 Bo5)`, pClub.id, opp.id, 'Bo5', region.isAlwaysHardFearless)
       );
       logs.unshift({
-        week: 42,
+        week: 44,
         year: state.year,
-        message: `⚔️ ${pClub.name}（Tier 3 ${myRank}位）が Tier 2 昇格入れ替え戦（Bo5）へ進出！`,
+        message: `🔥 ${pClub.name} が最終進出決定戦(M5)を制し、10月プロモーション進出2枠目を獲得！`,
         type: 'AWARD',
-      });
-    } else if (pClub.tier === 2 && myRank <= 2) {
-      const tier1Bottom = getSortedClubs(
-        Object.values(nextClubs).filter((c) => c.regionId === pClub.regionId && c.tier === 1)
-      ).slice(-2);
-      const opponent = tier1Bottom[0] ?? myLeague[1];
-      nextSchedule.push(
-        makeMatch(42, '10月プロモーション (Tier 1 昇格戦 Bo5)', pClub.id, opponent.id, 'Bo5', region.isAlwaysHardFearless),
-        makeMatch(43, '10月プロモーション (Tier 1 昇格決定戦 Bo5)', pClub.id, tier1Bottom[1]?.id ?? opponent.id, 'Bo5', region.isAlwaysHardFearless)
-      );
-      logs.unshift({
-        week: 42,
-        year: state.year,
-        message: `⚔️ ${pClub.name}（Tier 2 ${myRank}位）が悲願の 1部（Tier 1）昇格入れ替え戦へ進出！`,
-        type: 'AWARD',
-      });
-    } else {
-      logs.unshift({
-        week: 42,
-        year: state.year,
-        message: `📋 10月プロモーションシーズンが開幕しました（${pClub.name} は現在 ${myRank}位）。`,
-        type: 'INFO',
       });
     }
   }

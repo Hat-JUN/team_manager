@@ -269,6 +269,7 @@ export default function Home() {
     const isRegularSeason =
       !m.competitionName.includes('プレイオフ') &&
       !m.competitionName.includes('プロモーション') &&
+      !m.competitionName.includes('シーズンファイナル') &&
       !m.competitionName.includes('Spring Clash') &&
       !m.competitionName.includes('MSI') &&
       !m.competitionName.includes('Worlds');

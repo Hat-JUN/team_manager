@@ -92,6 +92,7 @@ export default function StandingsPanel({
                 <th className="py-2.5 px-4 text-right">勝</th>
                 <th className="py-2.5 px-4 text-right">敗</th>
                 <th className="py-2.5 px-4 text-right">得失</th>
+                <th className="py-2.5 px-4 text-right text-amber-300">CP</th>
                 <th className="py-2.5 px-4 text-right">クラブ格</th>
               </tr>
             </thead>
@@ -119,6 +120,9 @@ export default function StandingsPanel({
                   <td className="py-2.5 px-4 text-right font-mono">{c.splitLosses}</td>
                   <td className="py-2.5 px-4 text-right font-mono">
                     {c.splitGameDiff > 0 ? `+${c.splitGameDiff}` : c.splitGameDiff}
+                  </td>
+                  <td className="py-2.5 px-4 text-right font-mono font-bold text-amber-300">
+                    {c.championshipPoints}
                   </td>
                   <td className="py-2.5 px-4 text-right font-mono">{c.clubPrestige}</td>
                 </tr>
