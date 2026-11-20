@@ -617,23 +617,36 @@ export default function Home() {
                               終了 ({m.homeScore} - {m.awayScore})
                             </span>
                           ) : (
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                disabled={gameState.isGameOver}
-                                onClick={() => setActiveMatchModal(m)}
-                                className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer"
-                              >
-                                ドラフト＆試合へ
-                              </button>
-                              <button
-                                type="button"
-                                disabled={gameState.isGameOver}
-                                onClick={() => handleAutoDraftMatch(m)}
-                                className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer"
-                              >
-                                お任せドラフトで結果を見る
-                              </button>
+                            <div className="flex flex-col items-end gap-1.5">
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  disabled={
+                                    gameState.isGameOver ||
+                                    gameState.commandsRemainingThisWeek > 0
+                                  }
+                                  onClick={() => setActiveMatchModal(m)}
+                                  className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
+                                >
+                                  ドラフト＆試合へ
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={
+                                    gameState.isGameOver ||
+                                    gameState.commandsRemainingThisWeek > 0
+                                  }
+                                  onClick={() => handleAutoDraftMatch(m)}
+                                  className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
+                                >
+                                  お任せドラフトで結果を見る
+                                </button>
+                              </div>
+                              {gameState.commandsRemainingThisWeek > 0 && (
+                                <span className="text-[10px] text-amber-300">
+                                  ※先に平日コマンドを消化してください（残 {gameState.commandsRemainingThisWeek} 回）
+                                </span>
+                              )}
                             </div>
                           )}
                         </div>
@@ -642,15 +655,21 @@ export default function Home() {
                   </div>
                 )}
 
-                <div className="pt-2 flex justify-end">
+                <div className="pt-2 flex flex-col items-end gap-1.5">
                   <button
                     type="button"
-                    disabled={gameState.isGameOver}
+                    disabled={
+                      gameState.isGameOver ||
+                      gameState.commandsRemainingThisWeek > 0 ||
+                      uncompletedPlayerMatches.length > 0
+                    }
                     onClick={handleAdvanceWeek}
-                    className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-bold text-sm cursor-pointer shadow-lg shadow-indigo-600/20"
+                    className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-bold text-sm cursor-pointer disabled:cursor-not-allowed shadow-lg shadow-indigo-600/20"
                   >
-                    {uncompletedPlayerMatches.length > 0
-                      ? '未消化試合を自動進行して次の週へ'
+                    {gameState.commandsRemainingThisWeek > 0
+                      ? `平日コマンドを実行してください (残 ${gameState.commandsRemainingThisWeek} 回)`
+                      : uncompletedPlayerMatches.length > 0
+                      ? `今週の公式戦をすべて完了してください (残 ${uncompletedPlayerMatches.length} 試合)`
                       : '週末を終えて次の週へ進む'}
                   </button>
                 </div>
