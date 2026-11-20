@@ -318,6 +318,14 @@ export interface SingleGameResult {
   redPicks: Record<Role, string>;
 }
 
+export interface PatchMeta {
+  version: string;
+  label: string;
+  favoredArchetype: Archetype;
+  buffedChampionIds: string[]; // META (+12)
+  nerfedChampionIds: string[]; // NERF (-10)
+}
+
 export interface TournamentRecord {
   id: string;
   year: number;
@@ -347,6 +355,8 @@ export interface GameState {
   freeAgentIds: string[];
   scoutPoolIds: string[];
   availableStaffIds: string[];
+  availableSponsorOffers?: SponsorContract[];
+  currentPatch?: PatchMeta;
   schedule: ScheduledMatch[];
   tournamentHistory?: TournamentRecord[];
   /** 年間ログ・ニュース */

@@ -21,6 +21,7 @@ interface ManagementPanelProps {
   currentWeek: number;
   staffMap: Record<string, StaffMember>;
   availableStaffIds: string[];
+  availableSponsorOffers?: SponsorContract[];
   onUpgradeFacility: (type: FacilityType) => void;
   onHireStaff: (staffId: string) => void;
   onFireStaff?: (staffId: string) => void;
@@ -50,15 +51,16 @@ export default function ManagementPanel({
   currentWeek,
   staffMap,
   availableStaffIds,
+  availableSponsorOffers,
   onUpgradeFacility,
   onHireStaff,
   onFireStaff,
   onAcceptSponsor,
 }: ManagementPanelProps) {
   const sponsorOffers = useMemo(
-    () => generateSponsorOffers(club, currentWeek),
+    () => availableSponsorOffers ?? generateSponsorOffers(club, currentWeek),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [club.id, currentWeek, club.sponsors.length]
+    [availableSponsorOffers, club.id]
   );
 
   return (

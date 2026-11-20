@@ -584,6 +584,14 @@ export function acceptSponsorOffer(
   offer: SponsorContract
 ): GameState {
   const club = state.clubs[state.playerClubId];
+  // 同じIDのオファーが重複契約されないようにチェックし、オファー一覧から削除
+  if (club.sponsors.some((s) => s.id === offer.id)) {
+    return state;
+  }
+  const currentOffers =
+    state.availableSponsorOffers ?? generateSponsorOffers(club, state.currentWeek);
+  const nextOffers = currentOffers.filter((o) => o.id !== offer.id);
+
   const nextClub: Club = {
     ...club,
     funds: club.funds + offer.signingBonus,
@@ -592,6 +600,7 @@ export function acceptSponsorOffer(
   return {
     ...state,
     clubs: { ...state.clubs, [club.id]: nextClub },
+    availableSponsorOffers: nextOffers,
     newsLog: [
       {
         week: state.currentWeek,
@@ -780,6 +789,7 @@ export function advanceWeek(state: GameState): GameState {
   let isGameOver = state.isGameOver;
   let finalSchedule = nextSchedule;
   let nextTournamentHistory = state.tournamentHistory;
+  let nextPatch = state.currentPatch;
 
   if (state.currentWeek < 52) {
     const intermediate: GameState = {
@@ -793,6 +803,7 @@ export function advanceWeek(state: GameState): GameState {
     Object.assign(nextClubs, transitioned.clubs);
     finalSchedule = transitioned.schedule;
     nextTournamentHistory = transitioned.tournamentHistory;
+    nextPatch = transitioned.currentPatch;
     logs.splice(0, logs.length, ...transitioned.newsLog);
   } else {
     // 財務決算：資金0未満で破産ゲームオーバー
@@ -894,6 +905,12 @@ export function advanceWeek(state: GameState): GameState {
     nextAvailStaff.push(s.id);
   }
 
+  // スポンサーオファーは4週ごと、または未設定時に補充（無限契約防止）
+  const nextSponsorOffers =
+    !state.availableSponsorOffers || state.currentWeek % 4 === 0
+      ? generateSponsorOffers(pClub, nextWeek)
+      : state.availableSponsorOffers;
+
   return {
     ...nextState,
     year: nextYear,
@@ -905,6 +922,8 @@ export function advanceWeek(state: GameState): GameState {
     staff: nextStaff,
     scoutPoolIds: nextScoutPool,
     availableStaffIds: nextAvailStaff,
+    availableSponsorOffers: nextSponsorOffers,
+    currentPatch: nextPatch,
     schedule: finalSchedule,
     tournamentHistory: nextTournamentHistory,
     newsLog: logs.slice(0, 60),

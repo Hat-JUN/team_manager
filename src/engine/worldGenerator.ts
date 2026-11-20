@@ -1,4 +1,4 @@
-import { getChampionsForRole } from '@/data/champions';
+import { generatePatchMeta, getChampionsForRole } from '@/data/champions';
 import {
   REGIONS,
   STAR_PLAYERS,
@@ -699,6 +699,7 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
     freeAgentIds,
     scoutPoolIds,
     availableStaffIds,
+    currentPatch: generatePatchMeta('27.1', 'Split 1 開幕メタ'),
     schedule,
     newsLog: [
       {

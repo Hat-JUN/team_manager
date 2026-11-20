@@ -8,6 +8,7 @@ import {
   Archetype,
   Champion,
   ChampionMasteryRank,
+  PatchMeta,
   Player,
   Role,
 } from '@/types/game';
@@ -143,9 +144,17 @@ function scoreChampionForAI(
   player: Player,
   allyPicks: Champion[],
   enemyPicks: Champion[],
-  preferredArchetype?: Archetype
+  preferredArchetype?: Archetype,
+  patch?: PatchMeta
 ): number {
   let score = 50;
+
+  // 0. パッチメタ補正
+  if (patch) {
+    if (patch.buffedChampionIds.includes(champ.id)) score += 22;
+    if (patch.nerfedChampionIds.includes(champ.id)) score -= 18;
+    if (champ.archetype === patch.favoredArchetype) score += 8;
+  }
 
   // 1. 熟練度
   const rank = player.masteries[champ.id]?.rank ?? 'NONE';
@@ -189,6 +198,7 @@ export function runAutoDraft(params: {
   isBlindPickGame7?: boolean;
   bluePreferredArchetype?: Archetype;
   redPreferredArchetype?: Archetype;
+  currentPatch?: PatchMeta;
 }): {
   blueBans: string[];
   redBans: string[];
@@ -202,6 +212,7 @@ export function runAutoDraft(params: {
     isBlindPickGame7 = false,
     bluePreferredArchetype,
     redPreferredArchetype,
+    currentPatch,
   } = params;
 
   const lockedSet = new Set(fearlessLockedIds);
@@ -218,8 +229,8 @@ export function runAutoDraft(params: {
         );
         candidates.sort(
           (a, b) =>
-            scoreChampionForAI(b, role, roster[role], pickedChamps, [], pref) -
-            scoreChampionForAI(a, role, roster[role], pickedChamps, [], pref)
+            scoreChampionForAI(b, role, roster[role], pickedChamps, [], pref, currentPatch) -
+            scoreChampionForAI(a, role, roster[role], pickedChamps, [], pref, currentPatch)
         );
         const chosen = candidates[0] ?? CHAMPIONS[0];
         picks[role] = chosen.id;
@@ -240,16 +251,24 @@ export function runAutoDraft(params: {
   // 通常 / ハードフィアレスドラフト
   const unavailable = new Set<string>(lockedSet);
 
-  // 1. BANフェーズ (各5BAN: 相手選手の【神域】・【◎】を優先BAN)
+  // 1. BANフェーズ (各5BAN: 相手選手の【神域】・【◎】およびパッチMETAチャンプを優先BAN)
   const pickBans = (targetRoster: Record<Role, Player>, count: number): string[] => {
     const targets: { id: string; priority: number }[] = [];
     for (const role of ROLES) {
       const p = targetRoster[role];
       for (const [cid, entry] of Object.entries(p.masteries)) {
         if (unavailable.has(cid)) continue;
-        const prio =
+        let prio =
           entry.rank === 'GOD' ? 100 : entry.rank === 'DOUBLE_O' ? 55 : entry.rank === 'SINGLE_O' ? 20 : 0;
+        if (currentPatch?.buffedChampionIds.includes(cid)) prio += 35;
         if (prio > 0) targets.push({ id: cid, priority: prio + Math.random() * 10 });
+      }
+    }
+    if (currentPatch) {
+      for (const cid of currentPatch.buffedChampionIds) {
+        if (!unavailable.has(cid)) {
+          targets.push({ id: cid, priority: 45 + Math.random() * 15 });
+        }
       }
     }
     targets.sort((a, b) => b.priority - a.priority);
@@ -311,8 +330,8 @@ export function runAutoDraft(params: {
 
     pool.sort(
       (a, b) =>
-        scoreChampionForAI(b, step.role, roster[step.role], allyChamps, enemyChamps, pref) -
-        scoreChampionForAI(a, step.role, roster[step.role], allyChamps, enemyChamps, pref)
+        scoreChampionForAI(b, step.role, roster[step.role], allyChamps, enemyChamps, pref, currentPatch) -
+        scoreChampionForAI(a, step.role, roster[step.role], allyChamps, enemyChamps, pref, currentPatch)
     );
 
     const chosen = pool[0];

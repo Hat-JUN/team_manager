@@ -191,6 +191,26 @@ export default function RosterPanel({
           </div>
         </div>
 
+        {/* 疲労度ゲージ */}
+        <div className="mt-2.5 flex items-center gap-3">
+          <span className="text-[11px] text-slate-400 shrink-0">疲労度:</span>
+          <div className="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${
+                p.fatigue > 80
+                  ? 'bg-rose-500'
+                  : p.fatigue > 60
+                  ? 'bg-amber-400'
+                  : 'bg-emerald-400'
+              }`}
+              style={{ width: `${Math.min(100, p.fatigue)}%` }}
+            />
+          </div>
+          <span className="text-[11px] font-mono text-slate-300 w-16 text-right">
+            {p.fatigue}/100
+          </span>
+        </div>
+
         {/* 6能力値バー */}
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-3">
           {(['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const).map((k) => (

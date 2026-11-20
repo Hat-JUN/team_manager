@@ -7,6 +7,7 @@ import RosterPanel from '@/components/RosterPanel';
 import ScoutMarketPanel from '@/components/ScoutMarketPanel';
 import SetupScreen from '@/components/SetupScreen';
 import StandingsPanel from '@/components/StandingsPanel';
+import { CHAMPION_MAP } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
 import {
   clearSavedGame,
@@ -432,6 +433,68 @@ export default function Home() {
           <div className="grid lg:grid-cols-3 gap-6">
             {/* 左2カラム: 平日コマンド & 今週のマッチ */}
             <div className="lg:col-span-2 space-y-6">
+              {/* スタメン疲労度サマリー & 現在パッチ */}
+              <section className="grid sm:grid-cols-2 gap-3">
+                <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-bold text-slate-200">スタメン疲労度・体調</span>
+                    <span className="text-[10px] text-slate-400">60超でデバフ / 80超でスランプ</span>
+                  </div>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {(['TOP', 'JG', 'MID', 'ADC', 'SUP'] as Role[]).map((r) => {
+                      const p = gameState.players[playerClub.starterIds[r]];
+                      if (!p) return null;
+                      return (
+                        <div key={r} className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
+                          <p className="text-[10px] font-mono text-slate-400">{r}</p>
+                          <p className="text-[11px] font-bold text-white truncate">{p.name}</p>
+                          <div className="w-full h-1.5 bg-slate-800 rounded-full mt-1 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${
+                                p.fatigue > 80 ? 'bg-rose-500' : p.fatigue > 60 ? 'bg-amber-400' : 'bg-emerald-400'
+                              }`}
+                              style={{ width: `${Math.min(100, p.fatigue)}%` }}
+                            />
+                          </div>
+                          <p className="text-[10px] font-mono text-slate-300 mt-0.5">{p.fatigue}%</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {gameState.currentPatch && (
+                  <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="font-bold text-amber-300">
+                        🔧 Patch {gameState.currentPatch.version} ({gameState.currentPatch.label})
+                      </span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">
+                        {gameState.currentPatch.favoredArchetype}環境
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 line-clamp-2">
+                      🔥 META(+12):{' '}
+                      {gameState.currentPatch.buffedChampionIds
+                        .slice(0, 6)
+                        .map((id) => CHAMPION_MAP[id]?.name)
+                        .filter(Boolean)
+                        .join(', ')}
+                      …
+                    </p>
+                    <p className="text-[11px] text-slate-400 line-clamp-1">
+                      ❄️ NERF(-10):{' '}
+                      {gameState.currentPatch.nerfedChampionIds
+                        .slice(0, 4)
+                        .map((id) => CHAMPION_MAP[id]?.name)
+                        .filter(Boolean)
+                        .join(', ')}
+                      …
+                    </p>
+                  </div>
+                )}
+              </section>
+
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-bold text-white">
@@ -564,6 +627,7 @@ export default function Home() {
             currentWeek={gameState.currentWeek}
             staffMap={gameState.staff}
             availableStaffIds={gameState.availableStaffIds}
+            availableSponsorOffers={gameState.availableSponsorOffers}
             onUpgradeFacility={handleUpgradeFacility}
             onHireStaff={handleHireStaff}
             onFireStaff={handleFireStaff}
@@ -602,6 +666,7 @@ export default function Home() {
           playerClubId={gameState.playerClubId}
           players={gameState.players}
           staffMap={gameState.staff}
+          currentPatch={gameState.currentPatch}
           onCompleteSeries={handleCompleteSeries}
           onClose={() => setActiveMatchModal(null)}
         />

@@ -1199,3 +1199,38 @@ export function compareArchetypeMatchup(a: Archetype, b: Archetype): 1 | -1 | 0 
   if (ARCHETYPE_ADVANTAGE[b].includes(a)) return -1;
   return 0;
 }
+
+/**
+ * スプリット・国際大会ごとのチャンピオンパッチ（メタ）を生成する
+ * 各ロール2〜3体＋フレックスをバフ(+12)、約10体をナーフ(-10)に設定
+ */
+export function generatePatchMeta(version: string, label: string): {
+  version: string;
+  label: string;
+  favoredArchetype: Archetype;
+  buffedChampionIds: string[];
+  nerfedChampionIds: string[];
+} {
+  const archetypes: Archetype[] = ['DIVE', 'POKE', 'PROTECT', 'CONTROL', 'SPLIT'];
+  const favoredArchetype = archetypes[Math.floor(Math.random() * archetypes.length)];
+  const shuffled = [...CHAMPIONS].sort(() => Math.random() - 0.5);
+
+  // 優遇アーキタイプを中心に15体をメタバフ、10体をナーフ
+  const favoredPool = shuffled.filter((c) => c.archetype === favoredArchetype);
+  const others = shuffled.filter((c) => c.archetype !== favoredArchetype);
+
+  const buffedChampionIds = [...favoredPool.slice(0, 8), ...others.slice(0, 7)].map((c) => c.id);
+  const buffedSet = new Set(buffedChampionIds);
+  const nerfedChampionIds = shuffled
+    .filter((c) => !buffedSet.has(c.id))
+    .slice(0, 10)
+    .map((c) => c.id);
+
+  return {
+    version,
+    label,
+    favoredArchetype,
+    buffedChampionIds,
+    nerfedChampionIds,
+  };
+}

@@ -8,6 +8,7 @@ import {
   Archetype,
   Club,
   MatchTurnLog,
+  PatchMeta,
   Player,
   PlayerCondition,
   PowerSpike,
@@ -28,6 +29,7 @@ export interface SimulateGameInput {
   bluePicks: Record<Role, string>;
   redPicks: Record<Role, string>;
   staffMap?: Record<string, StaffMember>;
+  currentPatch?: PatchMeta;
   isPlayoffOrInternational?: boolean;
   isFinalGameOfSeries?: boolean;
   isHardFearless?: boolean;
@@ -203,10 +205,14 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
 
       spikeSum += getSpikeBonus(spike, turn);
 
-      // 熟練度 + 1v1カウンター
+      // 熟練度 + 1v1カウンター + パッチメタ補正
       modifierSum += masteryBonus[role];
       if (turn <= 2) {
         modifierSum += counterBonus[role];
+      }
+      if (input.currentPatch && champ) {
+        if (input.currentPatch.buffedChampionIds.includes(champ.id)) modifierSum += 12;
+        if (input.currentPatch.nerfedChampionIds.includes(champ.id)) modifierSum -= 10;
       }
 
       // コンディション & 疲労 & 外国人枠ペナルティ & サブロール起用ペナルティ

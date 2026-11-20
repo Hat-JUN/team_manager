@@ -1,3 +1,4 @@
+import { generatePatchMeta } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
 import { simulateSeries } from '@/engine/matchEngine';
 import { generateSplitMatchesForLeague } from '@/engine/worldGenerator';
@@ -542,11 +543,32 @@ export function processSeasonTransitions(
     }
   }
 
+  // パッチ更新（スプリット・国際大会の切り替わり）
+  let nextPatch = state.currentPatch;
+  const patchSchedule: Record<number, { ver: string; label: string }> = {
+    12: { ver: `${String(state.year).slice(-2)}.2`, label: 'Spring Clash メタ' },
+    16: { ver: `${String(state.year).slice(-2)}.3`, label: 'Split 2 開幕メタ' },
+    28: { ver: `${String(state.year).slice(-2)}.4`, label: 'MSI 真夏メタ' },
+    32: { ver: `${String(state.year).slice(-2)}.5`, label: 'Split 3 終盤メタ' },
+    47: { ver: `${String(state.year).slice(-2)}.6`, label: 'Worlds 頂上決戦メタ' },
+  };
+  if (patchSchedule[completedWeek]) {
+    const info = patchSchedule[completedWeek];
+    nextPatch = generatePatchMeta(info.ver, info.label);
+    logs.unshift({
+      week: completedWeek + 1,
+      year: state.year,
+      message: `🔧 Patch ${nextPatch.version} (${nextPatch.label}) 配信！有利構成: ${nextPatch.favoredArchetype} / メタバフ ${nextPatch.buffedChampionIds.length}体。`,
+      type: 'INFO',
+    });
+  }
+
   return {
     ...state,
     clubs: nextClubs,
     schedule: nextSchedule,
     tournamentHistory: nextHistory,
+    currentPatch: nextPatch,
     newsLog: logs,
   };
 }

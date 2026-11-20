@@ -12,6 +12,7 @@ import { simulateSingleGame } from '@/engine/matchEngine';
 import {
   Archetype,
   Club,
+  PatchMeta,
   Player,
   Role,
   ScheduledMatch,
@@ -26,6 +27,7 @@ interface MatchModalProps {
   playerClubId: string;
   players: Record<string, Player>;
   staffMap: Record<string, StaffMember>;
+  currentPatch?: PatchMeta;
   onCompleteSeries: (
     matchId: string,
     winnerClubId: string,
@@ -58,6 +60,7 @@ export default function MatchModal({
   playerClubId,
   players,
   staffMap,
+  currentPatch,
   onCompleteSeries,
   onClose,
 }: MatchModalProps) {
@@ -233,6 +236,7 @@ export default function MatchModal({
           playerIsHome && preferredArch !== 'AUTO' ? preferredArch : undefined,
         redPreferredArchetype:
           !playerIsHome && preferredArch !== 'AUTO' ? preferredArch : undefined,
+        currentPatch,
       });
       finalBluePicks = auto.bluePicks;
       finalRedPicks = auto.redPicks;
@@ -250,6 +254,7 @@ export default function MatchModal({
       bluePicks: finalBluePicks,
       redPicks: finalRedPicks,
       staffMap,
+      currentPatch,
       isPlayoffOrInternational: match.format === 'Bo5' || match.format === 'Bo7',
       isFinalGameOfSeries:
         homeScore === winsNeeded - 1 && awayScore === winsNeeded - 1,
@@ -381,6 +386,11 @@ export default function MatchModal({
                 </div>
 
                 <div className="flex items-center gap-3 text-xs">
+                  {currentPatch && (
+                    <span className="px-2.5 py-1 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono">
+                      Patch {currentPatch.version} ({currentPatch.favoredArchetype})
+                    </span>
+                  )}
                   <span className="px-2.5 py-1 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 font-mono">
                     戦術ラボ予測率: {Math.round(15 + (playerClub.facilities.TACTICAL_LAB - 1) * (83 / 7))}%
                   </span>
@@ -509,6 +519,8 @@ export default function MatchModal({
                       const enemyPickId = phase === 'PICK' ? enemyPicks[activePickRole] : undefined;
                       const isCounterAdv = enemyPickId && c.advantageAgainstId === enemyPickId;
                       const isCounterDis = enemyPickId && c.disadvantageAgainstId === enemyPickId;
+                      const isMetaBuff = currentPatch?.buffedChampionIds.includes(c.id);
+                      const isMetaNerf = currentPatch?.nerfedChampionIds.includes(c.id);
 
                       return (
                         <button
@@ -527,7 +539,11 @@ export default function MatchModal({
                           }`}
                         >
                           <div className="flex items-center justify-between gap-1">
-                            <span className="font-bold text-xs text-white truncate">{c.name}</span>
+                            <span className="font-bold text-xs text-white truncate">
+                              {isMetaBuff && '🔥'}
+                              {isMetaNerf && '❄️'}
+                              {c.name}
+                            </span>
                             {mastery && (
                               <span className="text-[10px] px-1 rounded bg-amber-500/20 text-amber-300 font-bold">
                                 {mastery === 'GOD' ? '神域' : mastery === 'DOUBLE_O' ? '◎' : mastery === 'SINGLE_O' ? '○' : '×'}
@@ -536,6 +552,8 @@ export default function MatchModal({
                           </div>
                           <p className="text-[10px] text-slate-400 mt-0.5">
                             {c.archetype} / {c.spike}
+                            {isMetaBuff && ' 🔥META'}
+                            {isMetaNerf && ' ❄️NERF'}
                             {isCounterAdv && ' 🟢有利'}
                             {isCounterDis && ' 🔴不利'}
                           </p>
