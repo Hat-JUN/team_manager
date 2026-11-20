@@ -18,11 +18,15 @@ import {
 import {
   acceptSponsorOffer,
   advanceWeek,
+  applyPostMatchProgression,
   convertPlayerToCoach,
   executeWeekdayCommand,
+  fireStaffMember,
   getPhaseLabel,
   hireStaffMember,
   poachPlayerFromClub,
+  renewPlayerContract,
+  retainRetiringPlayer,
   scoutPlayer,
   signPlayerToClub,
   teachTraitFromCoach,
@@ -47,6 +51,7 @@ const WEEKDAY_COMMANDS: {
   desc: string;
 }[] = [
   { type: 'TEAM_SCRIM', label: 'チームスクリム', desc: '全選手の TMF / MAC 上昇 (疲労+12)' },
+  { type: 'UPPER_SCRIM', label: '格上スクリム (練習室Lv.3〜)', desc: '全能力を大きく成長させる特別練習 (疲労+18)' },
   { type: 'INDIVIDUAL_DRILL', label: '個人メカニクス特訓', desc: '全選手の LAN / MEC / MOV 上昇 (疲労+14)' },
   { type: 'CHAMPION_GRIND', label: 'チャンピオン特訓', desc: '指定選手のチャンプ熟練度ポイント獲得' },
   { type: 'TACTICAL_MEETING', label: '戦術ミーティング', desc: 'SUR / MAC 上昇＆ドラフト力強化 (疲労+6)' },
@@ -59,6 +64,7 @@ export default function Home() {
   const [loaded, setLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<DashboardTab>('WEEKLY');
   const [selectedGrindPlayerId, setSelectedGrindPlayerId] = useState<string>('');
+  const [selectedGrindChampId, setSelectedGrindChampId] = useState<string>('');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [activeMatchModal, setActiveMatchModal] = useState<ScheduledMatch | null>(null);
 
@@ -144,7 +150,7 @@ export default function Home() {
   const uncompletedPlayerMatches = thisWeekMatches.filter((m) => !m.isCompleted);
 
   const handleCommand = (cmd: WeekdayCommandType) => {
-    const res = executeWeekdayCommand(gameState, cmd, selectedGrindPlayerId);
+    const res = executeWeekdayCommand(gameState, cmd, selectedGrindPlayerId, selectedGrindChampId);
     updateAndSave(res.nextState, res.message);
   };
 
@@ -155,6 +161,21 @@ export default function Home() {
 
   const handleHireStaff = (staffId: string) => {
     const res = hireStaffMember(gameState, staffId);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleFireStaff = (staffId: string) => {
+    const res = fireStaffMember(gameState, staffId);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleRetainPlayer = (playerId: string) => {
+    const res = retainRetiringPlayer(gameState, playerId);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleRenewContract = (playerId: string, years: number) => {
+    const res = renewPlayerContract(gameState, playerId, years);
     updateAndSave(res.nextState, res.message);
   };
 
@@ -215,7 +236,8 @@ export default function Home() {
     matchId: string,
     winnerClubId: string,
     homeScore: number,
-    awayScore: number
+    awayScore: number,
+    lastPlayerPicks: Partial<Record<Role, string>>
   ) => {
     const nextSchedule = gameState.schedule.map((m) =>
       m.id === matchId
@@ -238,7 +260,7 @@ export default function Home() {
       splitGameDiff: nextClubs[loserId].splitGameDiff - Math.abs(homeScore - awayScore),
     };
 
-    const nextState: GameState = {
+    const rawNextState: GameState = {
       ...gameState,
       clubs: nextClubs,
       schedule: nextSchedule,
@@ -253,8 +275,22 @@ export default function Home() {
       ],
     };
 
+    const isBigStage =
+      m.format === 'Bo5' ||
+      m.format === 'Bo7' ||
+      m.competitionName.includes('プレイオフ') ||
+      m.competitionName.includes('Worlds') ||
+      m.competitionName.includes('MSI');
+
+    const progressedState = applyPostMatchProgression(
+      rawNextState,
+      lastPlayerPicks,
+      winnerClubId === playerClub.id,
+      isBigStage
+    );
+
     setActiveMatchModal(null);
-    updateAndSave(nextState, '試合結果を記録しました！');
+    updateAndSave(progressedState, '試合結果を記録しました！');
   };
 
   const handleAdvanceWeek = () => {
@@ -502,7 +538,11 @@ export default function Home() {
             onSwapStarter={handleSwapStarter}
             selectedGrindPlayerId={selectedGrindPlayerId}
             onSelectGrindPlayer={setSelectedGrindPlayerId}
+            selectedGrindChampId={selectedGrindChampId}
+            onSelectGrindChamp={setSelectedGrindChampId}
             onConvertToCoach={handleConvertToCoach}
+            onRetainPlayer={handleRetainPlayer}
+            onRenewContract={handleRenewContract}
             onTeachTrait={handleTeachTrait}
           />
         )}
@@ -515,6 +555,7 @@ export default function Home() {
             availableStaffIds={gameState.availableStaffIds}
             onUpgradeFacility={handleUpgradeFacility}
             onHireStaff={handleHireStaff}
+            onFireStaff={handleFireStaff}
             onAcceptSponsor={handleAcceptSponsor}
           />
         )}
@@ -549,6 +590,7 @@ export default function Home() {
           awayClub={gameState.clubs[activeMatchModal.awayClubId]}
           playerClubId={gameState.playerClubId}
           players={gameState.players}
+          staffMap={gameState.staff}
           onCompleteSeries={handleCompleteSeries}
           onClose={() => setActiveMatchModal(null)}
         />

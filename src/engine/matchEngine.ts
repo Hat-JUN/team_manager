@@ -14,6 +14,7 @@ import {
   Role,
   SeriesFormat,
   SingleGameResult,
+  StaffMember,
 } from '@/types/game';
 
 const ROLES: Role[] = ['TOP', 'JG', 'MID', 'ADC', 'SUP'];
@@ -26,6 +27,7 @@ export interface SimulateGameInput {
   redRoster: Record<Role, Player>;
   bluePicks: Record<Role, string>;
   redPicks: Record<Role, string>;
+  staffMap?: Record<string, StaffMember>;
   isPlayoffOrInternational?: boolean;
   isFinalGameOfSeries?: boolean;
   isHardFearless?: boolean;
@@ -207,10 +209,22 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
         modifierSum += counterBonus[role];
       }
 
-      // コンディション & 疲労 & 外国人枠ペナルティ
+      // コンディション & 疲労 & 外国人枠ペナルティ & サブロール起用ペナルティ
       modifierSum += getConditionModifier(p.condition);
       if (p.fatigue > 60) modifierSum -= 12;
       if (p.importPenaltyWeeks > 0) modifierSum -= 10;
+      if (p.primaryRole !== role && !hasTrait(p, '多芸多才')) {
+        modifierSum -= 15;
+      }
+
+      // アシスタントコーチ & データアナリスト補正
+      const clubObj = isBlue ? input.blueClub : input.redClub;
+      if (input.staffMap) {
+        const acCount = clubObj.staffIds.filter((id) => input.staffMap?.[id]?.role === 'ASSISTANT_COACH').length;
+        const daCount = clubObj.staffIds.filter((id) => input.staffMap?.[id]?.role === 'DATA_ANALYST').length;
+        if (turn >= 2) modifierSum += acCount * 4;
+        if (isHardFearless) modifierSum += daCount * 4;
+      }
 
       // === 金特（12種）発動判定 ===
       if (hasTrait(p, '帝国の支配者') && turn >= 2 && turn <= 4) {

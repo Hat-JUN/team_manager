@@ -274,6 +274,7 @@ export interface ScheduledMatch {
 
 export type WeekdayCommandType =
   | 'TEAM_SCRIM'       // チームスクリム (TMF/MAC上昇)
+  | 'UPPER_SCRIM'      // 格上スクリム (練習ルームLv.3〜: 全能力高効率成長)
   | 'INDIVIDUAL_DRILL' // 個人メカニクス特訓 (LAN/MEC/MOV上昇)
   | 'CHAMPION_GRIND'   // チャンピオン特訓 (熟練度UP)
   | 'TACTICAL_MEETING' // 戦術ミーティング (SUR/MAC & ドラフト予測UP)

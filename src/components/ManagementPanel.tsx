@@ -23,6 +23,7 @@ interface ManagementPanelProps {
   availableStaffIds: string[];
   onUpgradeFacility: (type: FacilityType) => void;
   onHireStaff: (staffId: string) => void;
+  onFireStaff?: (staffId: string) => void;
   onAcceptSponsor: (offer: SponsorContract) => void;
 }
 
@@ -51,6 +52,7 @@ export default function ManagementPanel({
   availableStaffIds,
   onUpgradeFacility,
   onHireStaff,
+  onFireStaff,
   onAcceptSponsor,
 }: ManagementPanelProps) {
   const sponsorOffers = useMemo(
@@ -148,7 +150,18 @@ export default function ManagementPanel({
                       <p className="font-semibold text-white">{s.name}</p>
                       <p className="text-slate-400">{s.specialtyDescription}</p>
                     </div>
-                    <span className="font-mono text-slate-300">{s.salaryPerYear.toLocaleString()} Cr/年</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-slate-300">{s.salaryPerYear.toLocaleString()} Cr/年</span>
+                      {onFireStaff && (
+                        <button
+                          type="button"
+                          onClick={() => onFireStaff(id)}
+                          className="px-2 py-1 rounded bg-rose-950 hover:bg-rose-800 text-rose-200 border border-rose-800 cursor-pointer"
+                        >
+                          解雇
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })

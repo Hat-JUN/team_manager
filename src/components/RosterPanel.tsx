@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { CHAMPION_MAP } from '@/data/champions';
+import { CHAMPION_MAP, getChampionsForRole } from '@/data/champions';
 import { Club, Player, Role, StaffMember } from '@/types/game';
 
 interface RosterPanelProps {
@@ -11,7 +11,11 @@ interface RosterPanelProps {
   onSwapStarter?: (subId: string, targetRole: Role) => void;
   selectedGrindPlayerId: string;
   onSelectGrindPlayer: (playerId: string) => void;
+  selectedGrindChampId?: string;
+  onSelectGrindChamp?: (champId: string) => void;
   onConvertToCoach?: (playerId: string) => void;
+  onRetainPlayer?: (playerId: string) => void;
+  onRenewContract?: (playerId: string, years: number) => void;
   onTeachTrait?: (coachId: string, targetPlayerId: string) => void;
 }
 
@@ -47,7 +51,11 @@ export default function RosterPanel({
   onSwapStarter,
   selectedGrindPlayerId,
   onSelectGrindPlayer,
+  selectedGrindChampId,
+  onSelectGrindChamp,
   onConvertToCoach,
+  onRetainPlayer,
+  onRenewContract,
   onTeachTrait,
 }: RosterPanelProps) {
   const teachCoaches = club.staffIds
@@ -117,6 +125,20 @@ export default function RosterPanel({
                 {p.primaryRole} スタメン起用
               </button>
             )}
+            {isGrindTarget && onSelectGrindChamp && (
+              <select
+                value={selectedGrindChampId ?? ''}
+                onChange={(e) => onSelectGrindChamp(e.target.value)}
+                className="px-2 py-1 rounded-lg text-xs bg-slate-950 border border-amber-400/50 text-amber-200"
+              >
+                <option value="">自動選択（未熟練優先）</option>
+                {getChampionsForRole(p.primaryRole).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
             {(p.retiringThisYear || p.age >= 26) && onConvertToCoach && (
               <button
                 type="button"
@@ -124,6 +146,24 @@ export default function RosterPanel({
                 className="px-2.5 py-1 rounded-lg text-xs font-medium bg-purple-600 hover:bg-purple-500 text-white cursor-pointer"
               >
                 コーチ転身
+              </button>
+            )}
+            {p.retiringThisYear && onRetainPlayer && (
+              <button
+                type="button"
+                onClick={() => onRetainPlayer(p.id)}
+                className="px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white cursor-pointer"
+              >
+                現役引き留め
+              </button>
+            )}
+            {p.contractYearsLeft <= 0 && onRenewContract && (
+              <button
+                type="button"
+                onClick={() => onRenewContract(p.id, 2)}
+                className="px-2.5 py-1 rounded-lg text-xs font-medium bg-teal-600 hover:bg-teal-500 text-white cursor-pointer"
+              >
+                契約更新(2年)
               </button>
             )}
             {teachCoaches.length > 0 && onTeachTrait && (

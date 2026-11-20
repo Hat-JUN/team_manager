@@ -116,6 +116,30 @@ export function processSeasonTransitions(
     );
 
   // ========================================================================
+  // 国内プレイオフ Bo5 生成 (W10->W11 Split1 PO / W25->W26 Split2 PO / W38->W39 Split3 PO)
+  // ========================================================================
+  if (completedWeek === 10 || completedWeek === 25 || completedWeek === 38) {
+    const splitNum = completedWeek === 10 ? 1 : completedWeek === 25 ? 2 : 3;
+    const targetWeek = completedWeek + 1;
+    const myLeague = getSortedClubs(sameTierClubs());
+    const myRank = myLeague.findIndex((c) => c.id === pClub.id) + 1;
+    if (myRank >= 1 && myRank <= 4 && myLeague.length >= 4) {
+      const oppSemi = myLeague[myRank === 1 ? 3 : myRank === 2 ? 2 : myRank === 3 ? 1 : 0];
+      const oppFinal = myLeague[myRank === 1 ? 1 : 0];
+      nextSchedule.push(
+        makeMatch(targetWeek, `${region.name} Split ${splitNum} プレイオフ準決勝 (Bo5)`, pClub.id, oppSemi.id, 'Bo5', region.isAlwaysHardFearless),
+        makeMatch(targetWeek + 1, `${region.name} Split ${splitNum} プレイオフ決勝 (Bo5)`, pClub.id, oppFinal.id, 'Bo5', region.isAlwaysHardFearless)
+      );
+      logs.unshift({
+        week: targetWeek,
+        year: state.year,
+        message: `🏆 ${pClub.name}（${myRank}位）が Split ${splitNum} プレイオフ（Bo5）へ進出しました！`,
+        type: 'AWARD',
+      });
+    }
+  }
+
+  // ========================================================================
   // W12終了 -> W13: Spring Clash (12チーム)
   // ========================================================================
   if (completedWeek === 12) {
@@ -334,12 +358,31 @@ export function processSeasonTransitions(
       );
       if (t1[0]) festivalTeams.push(t1[0]);
     }
-    const rec = simulateBackgroundTournament('Nations Festival', state.year, festivalTeams, state, false);
+    // 5ポイント・クラッシュ形式シミュレーション（4v4団体戦: 先鋒1pt / 次鋒1pt / 副将1pt / 大将Bo3=2pt）
+    const unions = ['UNION_1', 'UNION_2', 'UNION_3', 'UNION_4', 'UNION_5', 'UNION_6'];
+    const unionScores = unions.map((uid) => {
+      const teams = festivalTeams.filter((c) => REGIONS[c.regionId].nationsUnionId === uid);
+      const power = teams.reduce((s, c) => s + c.clubPrestige, 0);
+      return { uid, teams, score: power + Math.random() * 25 };
+    });
+    unionScores.sort((a, b) => b.score - a.score);
+    const winUnion = unionScores[0];
+    const runnerUnion = unionScores[1];
+    const champTeam = winUnion?.teams[0] ?? festivalTeams[0];
+    const rec: TournamentRecord = {
+      id: `hist_${state.year}_Nations_Festival`,
+      year: state.year,
+      name: 'Nations Festival (5ポイント・クラッシュ)',
+      championClubId: champTeam.id,
+      championName: `${winUnion?.uid} (${winUnion?.teams.map((t) => t.shortName).join('+')})`,
+      runnerUpName: `${runnerUnion?.uid} (${runnerUnion?.teams.map((t) => t.shortName).join('+')})`,
+      top8ClubIds: festivalTeams.slice(0, 8).map((c) => c.id),
+    };
     nextHistory.unshift(rec);
     logs.unshift({
       week: 45,
       year: state.year,
-      message: `🏳️ 国家連合対抗戦『Nations Festival』開催！${rec.championName} 擁する連合が優勝！`,
+      message: `🏳️ 国家連合対抗戦『Nations Festival』5ポイント・クラッシュ決着！${rec.championName} が優勝！`,
       type: 'INFO',
     });
   }

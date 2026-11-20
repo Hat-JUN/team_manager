@@ -182,7 +182,8 @@ function advanceMasteryRank(rank: ChampionMasteryRank): ChampionMasteryRank {
 export function executeWeekdayCommand(
   state: GameState,
   command: WeekdayCommandType,
-  targetPlayerId?: string
+  targetPlayerId?: string,
+  targetChampId?: string
 ): { nextState: GameState; message: string; success: boolean } {
   if (state.commandsRemainingThisWeek <= 0) {
     return {
@@ -246,6 +247,20 @@ export function executeWeekdayCommand(
       nextPlayers[pid] = p;
     }
     summary = 'チームスクリムを実施し、全選手の TMF / MAC が成長しました。';
+  } else if (command === 'UPPER_SCRIM') {
+    if (club.facilities.PRACTICE_ROOM < 3) {
+      return {
+        nextState: state,
+        message: '格上スクリムは練習ルーム Lv.3 以上で解禁されます。',
+        success: false,
+      };
+    }
+    for (const pid of rosterIds) {
+      let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'TMF', 'MAC'], 6);
+      p = { ...p, fatigue: Math.min(100, p.fatigue + 18) };
+      nextPlayers[pid] = p;
+    }
+    summary = '🔥 格上クラブとの特訓スクリムを実施！全能力が大きく成長しました（疲労+18）。';
   } else if (command === 'INDIVIDUAL_DRILL') {
     for (const pid of rosterIds) {
       let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'MOV'], 4);
@@ -265,7 +280,9 @@ export function executeWeekdayCommand(
     const p = { ...nextPlayers[pid] };
     const roleChamps = getChampionsForRole(p.primaryRole);
     const targetChamp =
-      roleChamps.find((c) => p.masteries[c.id]?.rank !== 'GOD') ?? roleChamps[0];
+      (targetChampId ? roleChamps.find((c) => c.id === targetChampId) : undefined) ??
+      roleChamps.find((c) => p.masteries[c.id]?.rank !== 'GOD') ??
+      roleChamps[0];
     const current = p.masteries[targetChamp.id] ?? {
       championId: targetChamp.id,
       rank: 'NONE' as ChampionMasteryRank,
@@ -433,13 +450,14 @@ export function signPlayerToClub(
     nextClub.subIds.push(p.id);
   }
 
+  const hasPr = club.staffIds.some((id) => state.staff[id]?.role === 'PR_INTERPRETER');
   nextPlayers[p.id] = {
     ...p,
     clubId: club.id,
     contractYearsLeft: contractYears,
     joinedAge: p.age,
     yearsAtClub: 0,
-    importPenaltyWeeks: isImport ? 10 : 0,
+    importPenaltyWeeks: isImport ? (hasPr ? 5 : 10) : 0,
     isScouted: true,
   };
 
@@ -659,15 +677,37 @@ export function advanceWeek(state: GameState): GameState {
   const mediaMult = 1 + (pClub.facilities.MEDIA_STUDIO - 1) * (1.0 / 7);
   const fanIncome = Math.round((pClub.fanPopularity * 1.5 + goldTraitCount * 50) * mediaMult);
 
-  // 週次年俸引き落とし (52週分割)
-  const playerSalaryWeek = rosterIds.reduce(
-    (sum, id) => sum + Math.round((nextPlayers[id]?.salaryPerYear ?? 0) / 52),
-    0
-  );
+  // 週次年俸引き落とし (52週分割 / 生え抜きは20%割引)
+  const playerSalaryWeek = rosterIds.reduce((sum, id) => {
+    const p = nextPlayers[id];
+    if (!p) return sum;
+    const mult = p.isFranchisePlayer ? 0.8 : 1.0;
+    return sum + Math.round((p.salaryPerYear * mult) / 52);
+  }, 0);
   const staffSalaryWeek = pClub.staffIds.reduce(
     (sum, id) => sum + Math.round((state.staff[id]?.salaryPerYear ?? 0) / 52),
     0
   );
+
+  // 通訳・広報マネージャーによる週次人気UP & 炎上体質イベント
+  const hasPrInterpreter = pClub.staffIds.some((id) => state.staff[id]?.role === 'PR_INTERPRETER');
+  if (hasPrInterpreter) {
+    pClub.fanPopularity = Math.min(999, pClub.fanPopularity + 2);
+  }
+  const hasMoodMaker = rosterIds.some((id) => nextPlayers[id]?.traits.blueTraits.includes('ムードメーカー'));
+  for (const pid of rosterIds) {
+    const pl = nextPlayers[pid];
+    if (pl?.traits.redTraits.includes('炎上体質') && Math.random() < 0.05) {
+      const drop = 20;
+      pClub.fanPopularity = Math.max(0, pClub.fanPopularity - drop);
+      logs.unshift({
+        week: state.currentWeek,
+        year: state.year,
+        message: `🔥 ${pl.name} の【炎上体質】が発動しSNS炎上…ファン人気度が -${drop} 急落しました。`,
+        type: 'INFO',
+      });
+    }
+  }
 
   const netIncome = leagueDist + fanIncome - playerSalaryWeek - staffSalaryWeek;
   pClub.funds += netIncome;
@@ -678,16 +718,31 @@ export function advanceWeek(state: GameState): GameState {
     const p = { ...nextPlayers[pid] };
     p.fatigue = Math.max(0, p.fatigue - Math.round(10 * (2 - medFactor)));
     if (p.importPenaltyWeeks > 0) p.importPenaltyWeeks -= 1;
-    if (p.fatigue > 80 || (p.fatigue > 50 && p.traits.redTraits.includes('スランプ体質'))) {
+    if (p.fatigue > 80 || (p.fatigue > 50 && p.traits.redTraits.includes('スランプ体質') && !hasMoodMaker)) {
       p.condition = 'SLUMP';
-    } else if (p.fatigue > 60) {
+    } else if (p.fatigue > 60 && !hasMoodMaker) {
       p.condition = 'BAD';
     }
     nextPlayers[pid] = p;
   }
 
-  // スポンサー期限判定
+  // スポンサー期限・成績連動判定
+  const hasPlayoffOrPromo = nextSchedule.some(
+    (m) =>
+      (m.homeClubId === pClub.id || m.awayClubId === pClub.id) &&
+      (m.competitionName.includes('プレイオフ') || m.competitionName.includes('プロモーション') || m.competitionName.includes('Worlds') || m.competitionName.includes('MSI'))
+  );
   pClub.sponsors = pClub.sponsors.map((sp) => {
+    if (!sp.isResolved && sp.type === 'PERFORMANCE' && hasPlayoffOrPromo) {
+      pClub.funds += sp.successReward;
+      logs.unshift({
+        week: state.currentWeek,
+        year: state.year,
+        message: `💰 成績連動スポンサー ${sp.name} のノルマ達成！成功報酬 +${sp.successReward.toLocaleString()} Cr を獲得！`,
+        type: 'FINANCE',
+      });
+      return { ...sp, isResolved: true };
+    }
     if (!sp.isResolved && state.currentWeek >= sp.expiresWeek) {
       if (sp.type === 'PR_COOP') {
         const done = sp.completedPrCommands ?? 0;
@@ -1115,5 +1170,169 @@ export function teachTraitFromCoach(
         ...state.newsLog,
       ],
     },
+  };
+}
+
+/**
+ * スタッフ解雇
+ */
+export function fireStaffMember(
+  state: GameState,
+  staffId: string
+): { nextState: GameState; message: string; success: boolean } {
+  const club = state.clubs[state.playerClubId];
+  const s = state.staff[staffId];
+  if (!s) return { nextState: state, message: 'スタッフが見つかりません。', success: false };
+
+  const nextClub: Club = {
+    ...club,
+    staffIds: club.staffIds.filter((id) => id !== staffId),
+  };
+
+  return {
+    success: true,
+    message: `${s.name} を解雇しました。`,
+    nextState: {
+      ...state,
+      clubs: { ...state.clubs, [club.id]: nextClub },
+    },
+  };
+}
+
+/**
+ * 契約更新（残年数0または延長希望選手と1〜3年契約を再締結）
+ */
+export function renewPlayerContract(
+  state: GameState,
+  playerId: string,
+  years: number
+): { nextState: GameState; message: string; success: boolean } {
+  const club = state.clubs[state.playerClubId];
+  const p = state.players[playerId];
+  if (!p) return { nextState: state, message: '選手が見つかりません。', success: false };
+
+  const bonus = Math.round(p.salaryPerYear * 0.15 * years);
+  if (club.funds < bonus) {
+    return {
+      nextState: state,
+      message: `契約更新ボーナス (${bonus.toLocaleString()} Cr) が不足しています。`,
+      success: false,
+    };
+  }
+
+  const nextClub: Club = { ...club, funds: club.funds - bonus };
+  const nextPlayer: Player = {
+    ...p,
+    contractYearsLeft: years,
+  };
+
+  const msg = `${p.name} と ${years}年契約を更新しました（契約ボーナス -${bonus.toLocaleString()} Cr）。`;
+  return {
+    success: true,
+    message: msg,
+    nextState: {
+      ...state,
+      clubs: { ...state.clubs, [club.id]: nextClub },
+      players: { ...state.players, [p.id]: nextPlayer },
+      newsLog: [
+        { week: state.currentWeek, year: state.year, message: msg, type: 'FINANCE' },
+        ...state.newsLog,
+      ],
+    },
+  };
+}
+
+/**
+ * 引退表明選手を現役続行へ引き留める
+ */
+export function retainRetiringPlayer(
+  state: GameState,
+  playerId: string
+): { nextState: GameState; message: string; success: boolean } {
+  const club = state.clubs[state.playerClubId];
+  const p = state.players[playerId];
+  if (!p) return { nextState: state, message: '選手が見つかりません。', success: false };
+
+  const bonus = 1500;
+  if (club.funds < bonus) {
+    return { nextState: state, message: `引き留め費用 (${bonus} Cr) が不足しています。`, success: false };
+  }
+
+  const nextClub: Club = { ...club, funds: club.funds - bonus };
+  const nextPlayer: Player = { ...p, retiringThisYear: false, contractYearsLeft: Math.max(1, p.contractYearsLeft) };
+  const msg = `🔥 ${p.name} の現役引き留めに成功しました！来季もプレイを続行します！`;
+
+  return {
+    success: true,
+    message: msg,
+    nextState: {
+      ...state,
+      clubs: { ...state.clubs, [club.id]: nextClub },
+      players: { ...state.players, [p.id]: nextPlayer },
+      newsLog: [
+        { week: state.currentWeek, year: state.year, message: msg, type: 'AWARD' },
+        ...state.newsLog,
+      ],
+    },
+  };
+}
+
+/**
+ * 公式戦勝利後のチャンピオン熟練度進化 & 大舞台勝利時の赤特克服
+ */
+export function applyPostMatchProgression(
+  state: GameState,
+  usedChampByRole: Partial<Record<Role, string>>,
+  didWin: boolean,
+  isBigStage: boolean
+): GameState {
+  if (!didWin) return state;
+
+  const club = state.clubs[state.playerClubId];
+  const nextPlayers = { ...state.players };
+  const logs = [...state.newsLog];
+
+  for (const role of ROLES) {
+    const pid = club.starterIds[role];
+    const p = { ...nextPlayers[pid] };
+    const cid = usedChampByRole[role];
+    if (cid) {
+      const cur = p.masteries[cid] ?? { championId: cid, rank: 'NONE' as ChampionMasteryRank, progress: 0 };
+      let nextProg = cur.progress + 25;
+      let nextRank = cur.rank;
+      if (nextProg >= 100 && cur.rank !== 'GOD') {
+        nextProg -= 100;
+        nextRank = advanceMasteryRank(cur.rank);
+        logs.unshift({
+          week: state.currentWeek,
+          year: state.year,
+          message: `✨ 公式戦での活躍により ${p.name} の熟練度が【${nextRank}】へ進化！`,
+          type: 'AWARD',
+        });
+      }
+      p.masteries = {
+        ...p.masteries,
+        [cid]: { championId: cid, rank: nextRank, progress: Math.min(100, nextProg) },
+      };
+    }
+
+    if (isBigStage && p.traits.redTraits.length > 0 && Math.random() < 0.35) {
+      const removed = p.traits.redTraits[0];
+      p.traits = { ...p.traits, redTraits: p.traits.redTraits.slice(1) };
+      logs.unshift({
+        week: state.currentWeek,
+        year: state.year,
+        message: `🔥 大舞台での勝利により、${p.name} が赤特【${removed}】を克服しました！`,
+        type: 'AWARD',
+      });
+    }
+
+    nextPlayers[pid] = p;
+  }
+
+  return {
+    ...state,
+    players: nextPlayers,
+    newsLog: logs,
   };
 }
