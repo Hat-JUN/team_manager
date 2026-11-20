@@ -260,16 +260,31 @@ export default function Home() {
     const loserId = winnerClubId === m.homeClubId ? m.awayClubId : m.homeClubId;
     const nextClubs = { ...gameState.clubs };
 
+    const isRegularSeason =
+      !m.competitionName.includes('プレイオフ') &&
+      !m.competitionName.includes('プロモーション') &&
+      !m.competitionName.includes('Spring Clash') &&
+      !m.competitionName.includes('MSI') &&
+      !m.competitionName.includes('Worlds');
+
     nextClubs[winnerClubId] = {
       ...nextClubs[winnerClubId],
-      splitWins: nextClubs[winnerClubId].splitWins + 1,
-      splitGameDiff: nextClubs[winnerClubId].splitGameDiff + Math.abs(homeScore - awayScore),
+      splitWins: isRegularSeason
+        ? nextClubs[winnerClubId].splitWins + 1
+        : nextClubs[winnerClubId].splitWins,
+      splitGameDiff: isRegularSeason
+        ? nextClubs[winnerClubId].splitGameDiff + Math.abs(homeScore - awayScore)
+        : nextClubs[winnerClubId].splitGameDiff,
       fanPopularity: Math.min(999, nextClubs[winnerClubId].fanPopularity + 6),
     };
     nextClubs[loserId] = {
       ...nextClubs[loserId],
-      splitLosses: nextClubs[loserId].splitLosses + 1,
-      splitGameDiff: nextClubs[loserId].splitGameDiff - Math.abs(homeScore - awayScore),
+      splitLosses: isRegularSeason
+        ? nextClubs[loserId].splitLosses + 1
+        : nextClubs[loserId].splitLosses,
+      splitGameDiff: isRegularSeason
+        ? nextClubs[loserId].splitGameDiff - Math.abs(homeScore - awayScore)
+        : nextClubs[loserId].splitGameDiff,
     };
 
     const rawNextState: GameState = {

@@ -228,14 +228,12 @@ export default function MatchModal({
 
     const step = DRAFT_STEPS[stepIndex];
     if (step.side === playerSide) {
-      // プレイヤーターンに突入したら適切なフィルターを設定
       if (step.type === 'PICK') {
         const pMap = playerIsHome ? bluePicks : redPicks;
-        const openRole = pMap[activePickRole]
-          ? ROLES.find((r) => !pMap[r]) ?? activePickRole
-          : activePickRole;
-        setActivePickRole(openRole);
-        setLaneFilter(openRole);
+        if (pMap[activePickRole]) {
+          const openRole = ROLES.find((r) => !pMap[r]);
+          if (openRole) setActivePickRole(openRole);
+        }
       }
       return;
     }
@@ -342,11 +340,19 @@ export default function MatchModal({
       }
       setStepIndex((i) => i + 1);
     } else {
-      if (playerPicks[activePickRole]) return;
+      const champ = CHAMPION_MAP[champId];
+      if (!champ) return;
+      // 指定中のロールに対応していて空いていればそこへ、そうでなければ対応している空きロールへ自動配置
+      const targetRole =
+        champ.roles.includes(activePickRole) && !playerPicks[activePickRole]
+          ? activePickRole
+          : champ.roles.find((r) => !playerPicks[r]);
+      if (!targetRole) return;
+
       if (playerSide === 'BLUE') {
-        setBluePicks((prev) => ({ ...prev, [activePickRole]: champId }));
+        setBluePicks((prev) => ({ ...prev, [targetRole]: champId }));
       } else {
-        setRedPicks((prev) => ({ ...prev, [activePickRole]: champId }));
+        setRedPicks((prev) => ({ ...prev, [targetRole]: champId }));
       }
       setStepIndex((i) => i + 1);
     }
@@ -755,14 +761,19 @@ export default function MatchModal({
                     {displayedChampions.map((c) => {
                       const isUnavailable = unavailableSet.has(c.id);
                       const isPlayerTurn = currentStep?.side === playerSide;
+                      const targetRoleForChamp =
+                        c.roles.includes(activePickRole) && !playerPicks[activePickRole]
+                          ? activePickRole
+                          : c.roles.find((r) => !playerPicks[r]);
                       const cannotPickRole =
-                        currentStep?.type === 'PICK' && !c.roles.includes(activePickRole);
+                        currentStep?.type === 'PICK' && !targetRoleForChamp;
                       const disabled = !isPlayerTurn || isUnavailable || cannotPickRole;
 
+                      const evalRole = targetRoleForChamp ?? c.roles[0] ?? activePickRole;
                       const metaTier: MetaTier = currentPatch?.tiers?.[c.id] ?? 'B';
                       const spikeBadge = getSpikeBadge(c.spike);
-                      const mastery = playerRoster[activePickRole]?.masteries[c.id]?.rank;
-                      const enemyPickId = enemyPicks[activePickRole];
+                      const mastery = playerRoster[evalRole]?.masteries[c.id]?.rank;
+                      const enemyPickId = enemyPicks[evalRole];
                       const isCounterAdv = enemyPickId && c.advantageAgainstId === enemyPickId;
                       const isCounterDis = enemyPickId && c.disadvantageAgainstId === enemyPickId;
 

@@ -652,12 +652,20 @@ export function advanceWeek(state: GameState): GameState {
       const winnerClub = { ...nextClubs[res.winnerClubId] };
       const loserClub = { ...nextClubs[loserId] };
 
-      winnerClub.splitWins += 1;
-      winnerClub.splitGameDiff += Math.abs(res.homeScore - res.awayScore);
-      winnerClub.fanPopularity = Math.min(999, winnerClub.fanPopularity + 4);
+      const isRegularSeason =
+        !m.competitionName.includes('プレイオフ') &&
+        !m.competitionName.includes('プロモーション') &&
+        !m.competitionName.includes('Spring Clash') &&
+        !m.competitionName.includes('MSI') &&
+        !m.competitionName.includes('Worlds');
 
-      loserClub.splitLosses += 1;
-      loserClub.splitGameDiff -= Math.abs(res.homeScore - res.awayScore);
+      if (isRegularSeason) {
+        winnerClub.splitWins += 1;
+        winnerClub.splitGameDiff += Math.abs(res.homeScore - res.awayScore);
+        loserClub.splitLosses += 1;
+        loserClub.splitGameDiff -= Math.abs(res.homeScore - res.awayScore);
+      }
+      winnerClub.fanPopularity = Math.min(999, winnerClub.fanPopularity + 4);
 
       nextClubs[winnerClub.id] = winnerClub;
       nextClubs[loserClub.id] = loserClub;

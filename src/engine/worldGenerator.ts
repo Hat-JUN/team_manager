@@ -270,13 +270,32 @@ function getTierOvrRange(tier: ClubTier, prestige: number, isMajor: boolean): [n
 }
 
 function createRoundRobinPairs(clubs: Club[], rounds: number): [Club, Club][] {
+  const list = [...clubs];
+  if (list.length % 2 === 1) {
+    // 奇数チームの場合はダミー(null)を挟んで各節1チーム休み
+  }
   const pairs: [Club, Club][] = [];
+  const n = list.length;
+  if (n < 2) return pairs;
+
+  const hasBye = n % 2 === 1;
+  const arr: (Club | null)[] = hasBye ? [...list, null] : [...list];
+  const m = arr.length;
+
   for (let r = 0; r < rounds; r++) {
-    for (let i = 0; i < clubs.length; i++) {
-      for (let j = i + 1; j < clubs.length; j++) {
-        if (r % 2 === 0) pairs.push([clubs[i], clubs[j]]);
-        else pairs.push([clubs[j], clubs[i]]);
+    const rotating = [...arr];
+    for (let roundIdx = 0; roundIdx < m - 1; roundIdx++) {
+      for (let i = 0; i < m / 2; i++) {
+        const c1 = rotating[i];
+        const c2 = rotating[m - 1 - i];
+        if (c1 && c2) {
+          if (r % 2 === 0) pairs.push([c1, c2]);
+          else pairs.push([c2, c1]);
+        }
       }
+      // サークル回転 (0番固定、1..m-1を回す)
+      const last = rotating.pop()!;
+      rotating.splice(1, 0, last);
     }
   }
   return pairs;
@@ -291,16 +310,19 @@ function mapPairsToWeeks(
   format: SeriesFormat
 ): ScheduledMatch[] {
   const totalWeeks = Math.max(1, weekEnd - weekStart + 1);
-  return pairs.map(([home, away], idx) => ({
-    id: nextId('mat'),
-    week: weekStart + (idx % totalWeeks),
-    competitionName,
-    homeClubId: home.id,
-    awayClubId: away.id,
-    format,
-    isHardFearless,
-    isCompleted: false,
-  }));
+  return pairs.map(([home, away], idx) => {
+    const weekOffset = Math.floor((idx * totalWeeks) / Math.max(1, pairs.length));
+    return {
+      id: nextId('mat'),
+      week: Math.min(weekEnd, weekStart + weekOffset),
+      competitionName,
+      homeClubId: home.id,
+      awayClubId: away.id,
+      format,
+      isHardFearless,
+      isCompleted: false,
+    };
+  });
 }
 
 /**
