@@ -1,6 +1,7 @@
 import { getChampionsForRole } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
 import { simulateSeries } from '@/engine/matchEngine';
+import { processSeasonTransitions } from '@/engine/tournamentEngine';
 import {
   calcOverall,
   generatePlayer,
@@ -723,8 +724,22 @@ export function advanceWeek(state: GameState): GameState {
   let nextYear = state.year;
   let isGameOver = state.isGameOver;
   let finalSchedule = nextSchedule;
+  let nextTournamentHistory = state.tournamentHistory;
 
-  if (state.currentWeek >= 52) {
+  if (state.currentWeek < 52) {
+    const intermediate: GameState = {
+      ...nextState,
+      clubs: nextClubs,
+      players: nextPlayers,
+      schedule: finalSchedule,
+      newsLog: logs,
+    };
+    const transitioned = processSeasonTransitions(intermediate, state.currentWeek);
+    Object.assign(nextClubs, transitioned.clubs);
+    finalSchedule = transitioned.schedule;
+    nextTournamentHistory = transitioned.tournamentHistory;
+    logs.splice(0, logs.length, ...transitioned.newsLog);
+  } else {
     // 財務決算：資金0未満で破産ゲームオーバー
     if (pClub.funds < 0) {
       isGameOver = true;
@@ -735,10 +750,29 @@ export function advanceWeek(state: GameState): GameState {
         type: 'FINANCE',
       });
     } else {
-      // 年齢加算・生え抜きチェック・次年度へ
+      // 年齢加算・生え抜きチェック・26歳以上引退判定・次年度へ
       for (const pid of Object.keys(nextPlayers)) {
         const p = { ...nextPlayers[pid] };
         p.age += 1;
+        if (p.age >= 27) {
+          p.stats = {
+            ...p.stats,
+            LAN: Math.max(400, p.stats.LAN - 5),
+            MEC: Math.max(400, p.stats.MEC - 5),
+          };
+          p.overall = calcOverall(p.stats);
+        }
+        if (p.age >= 26 && Math.random() < (p.age >= 30 ? 0.45 : 0.15)) {
+          p.retiringThisYear = true;
+          if (p.clubId === pClub.id) {
+            logs.unshift({
+              week: 52,
+              year: state.year,
+              message: `📣 ${p.name} (${p.age}歳) が現役引退の意向を表明しました。ロスター画面からコーチ転身が可能です。`,
+              type: 'INFO',
+            });
+          }
+        }
         if (p.clubId) {
           p.yearsAtClub += 1;
           if (p.joinedAge <= 18 && p.yearsAtClub >= 2) {
@@ -747,25 +781,6 @@ export function advanceWeek(state: GameState): GameState {
           if (p.contractYearsLeft > 0) p.contractYearsLeft -= 1;
         }
         nextPlayers[pid] = p;
-      }
-
-      // 成績に応じた簡易昇格判定（Tier 3 -> Tier 2 -> Tier 1）
-      if (pClub.tier === 3 && pClub.splitWins >= 5) {
-        pClub.tier = 2;
-        logs.unshift({
-          week: 52,
-          year: state.year,
-          message: `🎉 昇格決定！${pClub.name} は来季 Tier 2（チャレンジャーズ）へ昇格します！`,
-          type: 'AWARD',
-        });
-      } else if (pClub.tier === 2 && pClub.splitWins >= 7) {
-        pClub.tier = 1;
-        logs.unshift({
-          week: 52,
-          year: state.year,
-          message: `🏆 1部昇格！！${pClub.name} はついに Tier 1（1部リーグ）へ昇格します！`,
-          type: 'AWARD',
-        });
       }
 
       pClub.splitWins = 0;
@@ -836,7 +851,269 @@ export function advanceWeek(state: GameState): GameState {
     scoutPoolIds: nextScoutPool,
     availableStaffIds: nextAvailStaff,
     schedule: finalSchedule,
+    tournamentHistory: nextTournamentHistory,
     newsLog: logs.slice(0, 60),
     isGameOver,
+  };
+}
+
+/**
+ * 他クラブ所属選手の引き抜きオファー（違約金: 残年俸×1.5〜2.0倍）
+ */
+export function poachPlayerFromClub(
+  state: GameState,
+  playerId: string,
+  offerSalary: number,
+  replaceStarterRole?: Role
+): { nextState: GameState; message: string; success: boolean } {
+  const myClub = state.clubs[state.playerClubId];
+  const target = state.players[playerId];
+  if (!target || !target.clubId) {
+    return { nextState: state, message: '対象選手が見つかりません。', success: false };
+  }
+  const sellerClub = state.clubs[target.clubId];
+  if (!sellerClub) return { nextState: state, message: '所属クラブが見つかりません。', success: false };
+
+  const isForeignRegion = target.nationalityRegionId !== myClub.regionId;
+  if (isForeignRegion && myClub.facilities.SCOUT_NETWORK < 4) {
+    return {
+      nextState: state,
+      message: '海外リージョンからの引き抜きにはスカウトネットワーク Lv.4 以上が必要です。',
+      success: false,
+    };
+  }
+
+  const penaltyMult = myClub.clubPrestige >= sellerClub.clubPrestige ? 1.5 : 2.0;
+  const remainingContract = Math.max(1, target.contractYearsLeft) * target.salaryPerYear;
+  const buyoutCost = Math.round(remainingContract * penaltyMult);
+
+  if (myClub.funds < buyoutCost) {
+    return {
+      nextState: state,
+      message: `違約金 (${buyoutCost.toLocaleString()} Cr) が不足しています。`,
+      success: false,
+    };
+  }
+
+  // 移籍意欲判定: 提示年俸が現在の1.15倍以上、またはクラブTierが上
+  const salaryAttractive = offerSalary >= target.salaryPerYear * 1.15;
+  const tierAttractive = myClub.tier < sellerClub.tier;
+  if (!salaryAttractive && !tierAttractive && myClub.clubPrestige < sellerClub.clubPrestige - 10) {
+    return {
+      nextState: state,
+      message: `${target.name} はクラブ格・条件面を理由に移籍オファーを断りました（年俸1.15倍以上を提示してください）。`,
+      success: false,
+    };
+  }
+
+  // 外国人枠チェック
+  const isImport = target.nationalityRegionId !== myClub.regionId;
+  if (replaceStarterRole && isImport) {
+    const otherImports = ROLES.filter((r) => r !== replaceStarterRole).filter(
+      (r) => state.players[myClub.starterIds[r]].nationalityRegionId !== myClub.regionId
+    ).length;
+    if (otherImports >= 2) {
+      return {
+        nextState: state,
+        message: '外国人枠上限（スタメン最大2名まで）を超過します。',
+        success: false,
+      };
+    }
+  }
+
+  const nextPlayers = { ...state.players };
+  const nextClubs = { ...state.clubs };
+
+  // 売却側クラブはFAまたは生成選手で穴埋め
+  const replacement = generatePlayer({
+    role: target.primaryRole,
+    regionId: sellerClub.regionId,
+    clubId: sellerClub.id,
+    minOvr: 680,
+    maxOvr: 760,
+  });
+  nextPlayers[replacement.id] = replacement;
+  const nextSeller: Club = {
+    ...sellerClub,
+    funds: sellerClub.funds + buyoutCost,
+    starterIds: { ...sellerClub.starterIds },
+    subIds: sellerClub.subIds.filter((id) => id !== target.id),
+  };
+  for (const r of ROLES) {
+    if (nextSeller.starterIds[r] === target.id) {
+      nextSeller.starterIds[r] = replacement.id;
+    }
+  }
+  nextClubs[sellerClub.id] = nextSeller;
+
+  // 獲得側クラブ
+  const nextMyClub: Club = {
+    ...myClub,
+    funds: myClub.funds - buyoutCost,
+    starterIds: { ...myClub.starterIds },
+    subIds: [...myClub.subIds],
+  };
+  if (replaceStarterRole) {
+    const oldStarterId = nextMyClub.starterIds[replaceStarterRole];
+    if (oldStarterId && nextPlayers[oldStarterId]) {
+      nextMyClub.subIds.push(oldStarterId);
+    }
+    nextMyClub.starterIds[replaceStarterRole] = target.id;
+  } else {
+    nextMyClub.subIds.push(target.id);
+  }
+  nextClubs[myClub.id] = nextMyClub;
+
+  nextPlayers[target.id] = {
+    ...target,
+    clubId: myClub.id,
+    salaryPerYear: offerSalary,
+    contractYearsLeft: 2,
+    joinedAge: target.age,
+    yearsAtClub: 0,
+    importPenaltyWeeks: isImport ? 10 : 0,
+    isScouted: true,
+  };
+
+  const msg = `⚡ 電撃移籍成立！${sellerClub.shortName} から ${target.name} (OVR ${target.overall}) を違約金 ${buyoutCost.toLocaleString()} Cr で引き抜きました！`;
+  return {
+    success: true,
+    message: msg,
+    nextState: {
+      ...state,
+      clubs: nextClubs,
+      players: nextPlayers,
+      newsLog: [
+        { week: state.currentWeek, year: state.year, message: msg, type: 'FINANCE' },
+        ...state.newsLog,
+      ],
+    },
+  };
+}
+
+/**
+ * 引退表明選手をコーチ・アナリストへ転身させ、特殊能力伝授を可能にする
+ */
+export function convertPlayerToCoach(
+  state: GameState,
+  playerId: string
+): { nextState: GameState; message: string; success: boolean } {
+  const club = state.clubs[state.playerClubId];
+  const p = state.players[playerId];
+  if (!p) return { nextState: state, message: '選手が見つかりません。', success: false };
+
+  const teachable = p.traits.goldTraits[0] ?? p.traits.blueTraits[0];
+  const coachId = `coach_${p.id}`;
+  const newCoach = {
+    id: coachId,
+    name: `${p.name} (元プロ・コーチ)`,
+    role: 'POSITION_COACH' as StaffRole,
+    assignedLane: p.primaryRole,
+    skillLevel: 4,
+    salaryPerYear: 4500,
+    specialtyDescription: teachable
+      ? `${p.primaryRole}専門指導 / 伝授可能特能: 【${teachable}】`
+      : `${p.primaryRole}専門指導`,
+    teachableTrait: teachable,
+  };
+
+  const nextPlayers = { ...state.players };
+  // ロスターから外し、補充選手を入れる（スタメンだった場合）
+  const nextClub: Club = {
+    ...club,
+    starterIds: { ...club.starterIds },
+    subIds: club.subIds.filter((id) => id !== p.id),
+    staffIds: [...club.staffIds, coachId],
+  };
+
+  for (const r of ROLES) {
+    if (nextClub.starterIds[r] === p.id) {
+      const subForRole = nextClub.subIds.find((sid) => nextPlayers[sid]?.primaryRole === r);
+      if (subForRole) {
+        nextClub.starterIds[r] = subForRole;
+        nextClub.subIds = nextClub.subIds.filter((sid) => sid !== subForRole);
+      } else {
+        const rookie = generatePlayer({
+          role: r,
+          regionId: club.regionId,
+          clubId: club.id,
+          minOvr: 650,
+          maxOvr: 720,
+          ageMin: 17,
+          ageMax: 19,
+        });
+        nextPlayers[rookie.id] = rookie;
+        nextClub.starterIds[r] = rookie.id;
+      }
+    }
+  }
+  delete nextPlayers[p.id];
+
+  const msg = `🎓 ${p.name} が現役を引退し、ポジションコーチに転身しました！${
+    teachable ? `（伝授可能特能: 【${teachable}】）` : ''
+  }`;
+
+  return {
+    success: true,
+    message: msg,
+    nextState: {
+      ...state,
+      clubs: { ...state.clubs, [club.id]: nextClub },
+      players: nextPlayers,
+      staff: { ...state.staff, [coachId]: newCoach },
+      newsLog: [
+        { week: state.currentWeek, year: state.year, message: msg, type: 'AWARD' },
+        ...state.newsLog,
+      ],
+    },
+  };
+}
+
+/**
+ * 転身コーチから現役選手へ特殊能力を伝授する（平日コマンド1消費）
+ */
+export function teachTraitFromCoach(
+  state: GameState,
+  coachId: string,
+  targetPlayerId: string
+): { nextState: GameState; message: string; success: boolean } {
+  if (state.commandsRemainingThisWeek <= 0) {
+    return { nextState: state, message: '今週の平日コマンドが残っていません。', success: false };
+  }
+  const coach = state.staff[coachId];
+  const target = state.players[targetPlayerId];
+  if (!coach || !coach.teachableTrait || !target) {
+    return { nextState: state, message: '伝授可能な特能を持つコーチまたは対象選手がいません。', success: false };
+  }
+
+  const trait = coach.teachableTrait;
+  const isGold = target.traits.goldTraits.includes(trait);
+  const isBlue = target.traits.blueTraits.includes(trait);
+  if (isGold || isBlue) {
+    return { nextState: state, message: `${target.name} はすでに【${trait}】を習得済みです。`, success: false };
+  }
+
+  const nextTarget: Player = {
+    ...target,
+    traits: {
+      ...target.traits,
+      blueTraits: [...target.traits.blueTraits, trait],
+    },
+  };
+
+  const msg = `✨ 特殊能力伝授！${coach.name} から ${target.name} へ【${trait}】が継承されました！`;
+
+  return {
+    success: true,
+    message: msg,
+    nextState: {
+      ...state,
+      commandsRemainingThisWeek: state.commandsRemainingThisWeek - 1,
+      players: { ...state.players, [target.id]: nextTarget },
+      newsLog: [
+        { week: state.currentWeek, year: state.year, message: msg, type: 'AWARD' },
+        ...state.newsLog,
+      ],
+    },
   };
 }

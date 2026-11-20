@@ -1,28 +1,48 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Club, Player, Role } from '@/types/game';
+import React, { useMemo, useState } from 'react';
+import { REGIONS } from '@/data/regions';
+import { Club, Player, RegionId, Role } from '@/types/game';
 
 interface ScoutMarketPanelProps {
   club: Club;
+  clubs: Record<string, Club>;
   players: Record<string, Player>;
   freeAgentIds: string[];
   scoutPoolIds: string[];
   onScoutPlayer: (playerId: string) => void;
   onSignPlayer: (playerId: string, replaceStarterRole?: Role) => void;
+  onPoachPlayer: (playerId: string, offerSalary: number, replaceStarterRole?: Role) => void;
 }
 
 export default function ScoutMarketPanel({
   club,
+  clubs,
   players,
   freeAgentIds,
   scoutPoolIds,
   onScoutPlayer,
   onSignPlayer,
+  onPoachPlayer,
 }: ScoutMarketPanelProps) {
-  const [tab, setTab] = useState<'SCOUT' | 'FA'>('SCOUT');
+  const [tab, setTab] = useState<'SCOUT' | 'FA' | 'POACH'>('SCOUT');
+  const [poachRegion, setPoachRegion] = useState<RegionId>(club.regionId);
+  const [poachRole, setPoachRole] = useState<Role | 'ALL'>('ALL');
 
   const maxScoutSlots = 2 + Math.floor((club.facilities.SCOUT_NETWORK - 1) * (10 / 7));
+  const overseasUnlocked = club.facilities.SCOUT_NETWORK >= 4;
+
+  const poachCandidates = useMemo(() => {
+    return Object.values(players)
+      .filter((p) => {
+        if (!p.clubId || p.clubId === club.id) return false;
+        if (p.nationalityRegionId !== poachRegion) return false;
+        if (poachRole !== 'ALL' && p.primaryRole !== poachRole) return false;
+        return true;
+      })
+      .sort((a, b) => b.overall - a.overall)
+      .slice(0, 30);
+  }, [players, club.id, poachRegion, poachRole]);
 
   const renderPlayerRow = (p: Player, isAmateur: boolean) => {
     const signingCost = Math.round(p.salaryPerYear * 0.25);
@@ -105,7 +125,7 @@ export default function ScoutMarketPanel({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setTab('SCOUT')}
@@ -115,7 +135,7 @@ export default function ScoutMarketPanel({
                 : 'bg-slate-900 text-slate-300 border border-slate-800'
             }`}
           >
-            アマチュア・原石発掘 ({Math.min(maxScoutSlots, scoutPoolIds.length)}名表示)
+            アマチュア発掘 ({Math.min(maxScoutSlots, scoutPoolIds.length)}名)
           </button>
           <button
             type="button"
@@ -128,24 +148,126 @@ export default function ScoutMarketPanel({
           >
             国内FA市場 ({freeAgentIds.length}名)
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('POACH')}
+            className={`px-4 py-2 rounded-lg text-sm font-bold cursor-pointer ${
+              tab === 'POACH'
+                ? 'bg-amber-500 text-slate-950'
+                : 'bg-slate-900 text-slate-300 border border-slate-800'
+            }`}
+          >
+            他クラブ引き抜き移籍
+          </button>
         </div>
         <span className="text-xs text-slate-400">
-          スカウトネットワーク Lv.{club.facilities.SCOUT_NETWORK}（発掘枠: {maxScoutSlots}名）
+          スカウトネットワーク Lv.{club.facilities.SCOUT_NETWORK}（発掘枠: {maxScoutSlots}名 / 海外:{' '}
+          {overseasUnlocked ? '解禁済' : 'Lv.4〜'}）
         </span>
       </div>
 
-      <div className="space-y-3">
-        {tab === 'SCOUT'
-          ? scoutPoolIds
-              .slice(0, maxScoutSlots)
-              .map((id) => players[id])
-              .filter(Boolean)
-              .map((p) => renderPlayerRow(p, true))
-          : freeAgentIds
-              .map((id) => players[id])
-              .filter(Boolean)
-              .map((p) => renderPlayerRow(p, false))}
-      </div>
+      {tab === 'POACH' && (
+        <div className="space-y-3">
+          <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.keys(REGIONS) as RegionId[]).map((rid) => {
+                const locked = rid !== club.regionId && !overseasUnlocked;
+                return (
+                  <button
+                    key={rid}
+                    type="button"
+                    disabled={locked}
+                    onClick={() => setPoachRegion(rid)}
+                    className={`px-2.5 py-1 rounded text-xs font-mono font-bold cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                      poachRegion === rid
+                        ? 'bg-indigo-500 text-white'
+                        : 'bg-slate-950 text-slate-300 border border-slate-800'
+                    }`}
+                  >
+                    {rid}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex gap-1">
+              {(['ALL', 'TOP', 'JG', 'MID', 'ADC', 'SUP'] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setPoachRole(r)}
+                  className={`px-2 py-1 rounded text-xs font-mono cursor-pointer ${
+                    poachRole === r
+                      ? 'bg-amber-500 text-slate-950 font-bold'
+                      : 'bg-slate-950 text-slate-400 border border-slate-800'
+                  }`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {poachCandidates.map((p) => {
+              const seller = clubs[p.clubId!];
+              const mult = club.clubPrestige >= (seller?.clubPrestige ?? 50) ? 1.5 : 2.0;
+              const buyout = Math.round(Math.max(1, p.contractYearsLeft) * p.salaryPerYear * mult);
+              const offerSalary = Math.round(p.salaryPerYear * 1.2);
+
+              return (
+                <div
+                  key={p.id}
+                  className="p-4 rounded-xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 text-xs font-mono font-bold rounded bg-slate-800 text-amber-300">
+                        {p.primaryRole}
+                      </span>
+                      <span className="font-bold text-white">{p.name}</span>
+                      {p.isStarPlayer && (
+                        <span className="px-1.5 py-0.5 text-[10px] rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                          STAR
+                        </span>
+                      )}
+                      <span className="text-xs text-slate-400">
+                        [{seller?.shortName}] Tier {seller?.tier} / {p.age}歳
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-300 font-mono">
+                      OVR: <strong className="text-amber-300">{p.overall}</strong> / 現年俸:{' '}
+                      {p.salaryPerYear.toLocaleString()} Cr (残{p.contractYearsLeft}年) / 違約金目安:{' '}
+                      <strong className="text-rose-300">{buyout.toLocaleString()} Cr</strong>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onPoachPlayer(p.id, offerSalary, p.primaryRole)}
+                    className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shrink-0 cursor-pointer"
+                  >
+                    引き抜きオファー (年俸 {offerSalary.toLocaleString()} Cr)
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {tab !== 'POACH' && (
+        <div className="space-y-3">
+          {tab === 'SCOUT'
+            ? scoutPoolIds
+                .slice(0, maxScoutSlots)
+                .map((id) => players[id])
+                .filter(Boolean)
+                .map((p) => renderPlayerRow(p, true))
+            : freeAgentIds
+                .map((id) => players[id])
+                .filter(Boolean)
+                .map((p) => renderPlayerRow(p, false))}
+        </div>
+      )}
     </div>
   );
 }

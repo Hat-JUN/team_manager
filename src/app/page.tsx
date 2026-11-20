@@ -18,11 +18,14 @@ import {
 import {
   acceptSponsorOffer,
   advanceWeek,
+  convertPlayerToCoach,
   executeWeekdayCommand,
   getPhaseLabel,
   hireStaffMember,
+  poachPlayerFromClub,
   scoutPlayer,
   signPlayerToClub,
+  teachTraitFromCoach,
   upgradeFacility,
 } from '@/engine/weeklyEngine';
 import { generateInitialWorld } from '@/engine/worldGenerator';
@@ -167,6 +170,25 @@ export default function Home() {
 
   const handleSignPlayer = (playerId: string, replaceRole?: Role) => {
     const res = signPlayerToClub(gameState, playerId, 2, replaceRole);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handlePoachPlayer = (
+    playerId: string,
+    offerSalary: number,
+    replaceRole?: Role
+  ) => {
+    const res = poachPlayerFromClub(gameState, playerId, offerSalary, replaceRole);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleConvertToCoach = (playerId: string) => {
+    const res = convertPlayerToCoach(gameState, playerId);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleTeachTrait = (coachId: string, targetPlayerId: string) => {
+    const res = teachTraitFromCoach(gameState, coachId, targetPlayerId);
     updateAndSave(res.nextState, res.message);
   };
 
@@ -476,9 +498,12 @@ export default function Home() {
           <RosterPanel
             club={playerClub}
             players={gameState.players}
+            staffMap={gameState.staff}
             onSwapStarter={handleSwapStarter}
             selectedGrindPlayerId={selectedGrindPlayerId}
             onSelectGrindPlayer={setSelectedGrindPlayerId}
+            onConvertToCoach={handleConvertToCoach}
+            onTeachTrait={handleTeachTrait}
           />
         )}
 
@@ -497,11 +522,13 @@ export default function Home() {
         {activeTab === 'SCOUT' && (
           <ScoutMarketPanel
             club={playerClub}
+            clubs={gameState.clubs}
             players={gameState.players}
             freeAgentIds={gameState.freeAgentIds}
             scoutPoolIds={gameState.scoutPoolIds}
             onScoutPlayer={handleScoutPlayer}
             onSignPlayer={handleSignPlayer}
+            onPoachPlayer={handlePoachPlayer}
           />
         )}
 
@@ -510,6 +537,7 @@ export default function Home() {
             clubs={gameState.clubs}
             playerClubId={gameState.playerClubId}
             playerRegionId={gameState.playerRegionId}
+            tournamentHistory={gameState.tournamentHistory}
           />
         )}
       </main>

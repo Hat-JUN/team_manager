@@ -317,6 +317,17 @@ export interface SingleGameResult {
   redPicks: Record<Role, string>;
 }
 
+export interface TournamentRecord {
+  id: string;
+  year: number;
+  name: string;
+  championClubId: string;
+  championName: string;
+  runnerUpName: string;
+  top8ClubIds: string[];
+  playerResultLabel?: string;
+}
+
 // ============================================================================
 // ゲーム全体状態 (セーブデータルート)
 // ============================================================================
@@ -336,6 +347,7 @@ export interface GameState {
   scoutPoolIds: string[];
   availableStaffIds: string[];
   schedule: ScheduledMatch[];
+  tournamentHistory?: TournamentRecord[];
   /** 年間ログ・ニュース */
   newsLog: { week: number; year: number; message: string; type: 'INFO' | 'MATCH' | 'FINANCE' | 'AWARD' }[];
   isGameOver: boolean;

@@ -292,7 +292,7 @@ export default function MatchModal({
         <div className="p-6 max-h-[78vh] overflow-y-auto space-y-6">
           {!currentGameResult ? (
             <>
-              {/* ドラフトモード切替 */}
+              {/* ドラフトモード切替 & 戦術分析ラボ予測 */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex gap-2">
                   <button
@@ -319,11 +319,35 @@ export default function MatchModal({
                   </button>
                 </div>
 
-                {match.isHardFearless && fearlessLocked.length > 0 && (
-                  <div className="text-xs text-rose-300">
-                    🔒 フィアレス封印中: {fearlessLocked.length}体
-                  </div>
-                )}
+                <div className="flex items-center gap-3 text-xs">
+                  <span className="px-2.5 py-1 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 font-mono">
+                    戦術ラボ予測率: {Math.round(15 + (playerClub.facilities.TACTICAL_LAB - 1) * (83 / 7))}%
+                  </span>
+                  {match.isHardFearless && fearlessLocked.length > 0 && (
+                    <span className="text-rose-300">
+                      🔒 フィアレス封印中: {fearlessLocked.length}体
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* 相手得意ピック予想バー */}
+              <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs flex flex-wrap items-center gap-3">
+                <span className="font-bold text-sky-300">相手 ({enemyClub.shortName}) 注目ピック予想:</span>
+                {ROLES.map((r) => {
+                  const ep = enemyRoster[r];
+                  const topEntry = Object.values(ep.masteries).sort((a, b) => {
+                    const order = { GOD: 4, DOUBLE_O: 3, SINGLE_O: 2, NONE: 1, CROSS: 0 };
+                    return order[b.rank] - order[a.rank];
+                  })[0];
+                  const champ = topEntry ? CHAMPION_MAP[topEntry.championId] : null;
+                  return (
+                    <span key={r} className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-300">
+                      <strong className="text-slate-400">{r}:</strong>{' '}
+                      {champ ? `${champ.name} (${topEntry.rank === 'GOD' ? '神域' : topEntry.rank === 'DOUBLE_O' ? '◎' : '○'})` : '不明'}
+                    </span>
+                  );
+                })}
               </div>
 
               {draftMode === 'AUTO' ? (

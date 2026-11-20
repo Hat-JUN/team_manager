@@ -2,14 +2,17 @@
 
 import React from 'react';
 import { CHAMPION_MAP } from '@/data/champions';
-import { Club, Player, Role } from '@/types/game';
+import { Club, Player, Role, StaffMember } from '@/types/game';
 
 interface RosterPanelProps {
   club: Club;
   players: Record<string, Player>;
+  staffMap?: Record<string, StaffMember>;
   onSwapStarter?: (subId: string, targetRole: Role) => void;
   selectedGrindPlayerId: string;
   onSelectGrindPlayer: (playerId: string) => void;
+  onConvertToCoach?: (playerId: string) => void;
+  onTeachTrait?: (coachId: string, targetPlayerId: string) => void;
 }
 
 const ROLES: Role[] = ['TOP', 'JG', 'MID', 'ADC', 'SUP'];
@@ -40,10 +43,16 @@ function getMasteryBadge(rank: string): { label: string; cls: string } {
 export default function RosterPanel({
   club,
   players,
+  staffMap = {},
   onSwapStarter,
   selectedGrindPlayerId,
   onSelectGrindPlayer,
+  onConvertToCoach,
+  onTeachTrait,
 }: RosterPanelProps) {
+  const teachCoaches = club.staffIds
+    .map((id) => staffMap[id])
+    .filter((s): s is StaffMember => Boolean(s && s.teachableTrait));
   const renderPlayerCard = (p: Player, label: string, isStarter: boolean) => {
     const rankBadge = getOvrRankBadge(p.overall);
     const isGrindTarget = selectedGrindPlayerId === p.id;
@@ -106,6 +115,25 @@ export default function RosterPanel({
                 className="px-2.5 py-1 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white cursor-pointer"
               >
                 {p.primaryRole} スタメン起用
+              </button>
+            )}
+            {(p.retiringThisYear || p.age >= 26) && onConvertToCoach && (
+              <button
+                type="button"
+                onClick={() => onConvertToCoach(p.id)}
+                className="px-2.5 py-1 rounded-lg text-xs font-medium bg-purple-600 hover:bg-purple-500 text-white cursor-pointer"
+              >
+                コーチ転身
+              </button>
+            )}
+            {teachCoaches.length > 0 && onTeachTrait && (
+              <button
+                type="button"
+                onClick={() => onTeachTrait(teachCoaches[0].id, p.id)}
+                className="px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                title={`${teachCoaches[0].name} から【${teachCoaches[0].teachableTrait}】を伝授 (コマンド1消費)`}
+              >
+                特能伝授: {teachCoaches[0].teachableTrait}
               </button>
             )}
           </div>

@@ -2,18 +2,20 @@
 
 import React, { useState } from 'react';
 import { REGIONS } from '@/data/regions';
-import { Club, RegionId } from '@/types/game';
+import { Club, RegionId, TournamentRecord } from '@/types/game';
 
 interface StandingsPanelProps {
   clubs: Record<string, Club>;
   playerClubId: string;
   playerRegionId: RegionId;
+  tournamentHistory?: TournamentRecord[];
 }
 
 export default function StandingsPanel({
   clubs,
   playerClubId,
   playerRegionId,
+  tournamentHistory = [],
 }: StandingsPanelProps) {
   const playerClub = clubs[playerClubId];
   const [selectedRegion, setSelectedRegion] = useState<RegionId>(playerRegionId);
@@ -125,6 +127,26 @@ export default function StandingsPanel({
           </table>
         )}
       </div>
+
+      {tournamentHistory.length > 0 && (
+        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2.5">
+          <h3 className="font-bold text-white text-sm">国際大会・年間王者履歴</h3>
+          <div className="grid sm:grid-cols-2 gap-2.5">
+            {tournamentHistory.map((rec) => (
+              <div
+                key={rec.id}
+                className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs space-y-1"
+              >
+                <div className="flex justify-between font-bold text-amber-300">
+                  <span>{rec.year}年 {rec.name}</span>
+                  <span>🏆 {rec.championName}</span>
+                </div>
+                <p className="text-slate-400">準優勝: {rec.runnerUpName}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
