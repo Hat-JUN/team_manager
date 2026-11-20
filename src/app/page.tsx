@@ -1,69 +1,530 @@
-import Image from "next/image";
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import ManagementPanel from '@/components/ManagementPanel';
+import MatchModal from '@/components/MatchModal';
+import RosterPanel from '@/components/RosterPanel';
+import ScoutMarketPanel from '@/components/ScoutMarketPanel';
+import SetupScreen from '@/components/SetupScreen';
+import StandingsPanel from '@/components/StandingsPanel';
+import { REGIONS } from '@/data/regions';
+import {
+  clearSavedGame,
+  exportGameStateJson,
+  importGameStateJson,
+  loadGameFromLocalStorage,
+  saveGameToLocalStorage,
+} from '@/engine/storage';
+import {
+  acceptSponsorOffer,
+  advanceWeek,
+  executeWeekdayCommand,
+  getPhaseLabel,
+  hireStaffMember,
+  scoutPlayer,
+  signPlayerToClub,
+  upgradeFacility,
+} from '@/engine/weeklyEngine';
+import { generateInitialWorld } from '@/engine/worldGenerator';
+import {
+  FacilityType,
+  GameState,
+  RegionId,
+  Role,
+  ScheduledMatch,
+  SponsorContract,
+  WeekdayCommandType,
+} from '@/types/game';
+
+type DashboardTab = 'WEEKLY' | 'ROSTER' | 'MANAGEMENT' | 'SCOUT' | 'STANDINGS';
+
+const WEEKDAY_COMMANDS: {
+  type: WeekdayCommandType;
+  label: string;
+  desc: string;
+}[] = [
+  { type: 'TEAM_SCRIM', label: 'チームスクリム', desc: '全選手の TMF / MAC 上昇 (疲労+12)' },
+  { type: 'INDIVIDUAL_DRILL', label: '個人メカニクス特訓', desc: '全選手の LAN / MEC / MOV 上昇 (疲労+14)' },
+  { type: 'CHAMPION_GRIND', label: 'チャンピオン特訓', desc: '指定選手のチャンプ熟練度ポイント獲得' },
+  { type: 'TACTICAL_MEETING', label: '戦術ミーティング', desc: 'SUR / MAC 上昇＆ドラフト力強化 (疲労+6)' },
+  { type: 'MENTAL_CARE', label: 'メンタル＆フィジカルケア', desc: '疲労大幅回復＆赤特消去チャンス' },
+  { type: 'STREAM_PR', label: '配信・ファン交流', desc: 'ファン人気度UP＆広報スポンサーノルマ消化' },
+];
 
 export default function Home() {
+  const [gameState, setGameState] = useState<GameState | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [activeTab, setActiveTab] = useState<DashboardTab>('WEEKLY');
+  const [selectedGrindPlayerId, setSelectedGrindPlayerId] = useState<string>('');
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [activeMatchModal, setActiveMatchModal] = useState<ScheduledMatch | null>(null);
+
+  useEffect(() => {
+    const saved = loadGameFromLocalStorage();
+    if (saved) {
+      setGameState(saved);
+      const club = saved.clubs[saved.playerClubId];
+      if (club) setSelectedGrindPlayerId(club.starterIds.MID);
+    }
+    setLoaded(true);
+  }, []);
+
+  const updateAndSave = (next: GameState, msg?: string) => {
+    setGameState(next);
+    saveGameToLocalStorage(next);
+    if (msg) setToastMsg(msg);
+  };
+
+  const handleStartNewGame = (
+    clubName: string,
+    shortName: string,
+    regionId: RegionId
+  ) => {
+    const initial = generateInitialWorld({
+      playerClubName: clubName,
+      playerShortName: shortName,
+      playerRegionId: regionId,
+    });
+    setSelectedGrindPlayerId(initial.clubs[initial.playerClubId].starterIds.MID);
+    updateAndSave(initial, `${clubName} のシーズンが開幕しました！`);
+  };
+
+  const handleImportJson = (json: string) => {
+    const imported = importGameStateJson(json);
+    setSelectedGrindPlayerId(imported.clubs[imported.playerClubId].starterIds.MID);
+    updateAndSave(imported, 'セーブデータを読み込みました。');
+  };
+
+  const handleExportJson = () => {
+    if (!gameState) return;
+    const blob = new Blob([exportGameStateJson(gameState)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lol_esports_save_y${gameState.year}_w${gameState.currentWeek}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleResetGame = () => {
+    if (!confirm('現在のセーブデータを削除して最初からやり直しますか？')) return;
+    clearSavedGame();
+    setGameState(null);
+  };
+
+  if (!loaded) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400">
+        読み込み中...
+      </div>
+    );
+  }
+
+  if (!gameState) {
+    return (
+      <SetupScreen
+        onStartNewGame={handleStartNewGame}
+        onImportJson={handleImportJson}
+      />
+    );
+  }
+
+  const playerClub = gameState.clubs[gameState.playerClubId];
+  const region = REGIONS[gameState.playerRegionId];
+  const thisWeekMatches = gameState.schedule.filter(
+    (m) =>
+      m.week === gameState.currentWeek &&
+      (m.homeClubId === playerClub.id || m.awayClubId === playerClub.id)
+  );
+  const uncompletedPlayerMatches = thisWeekMatches.filter((m) => !m.isCompleted);
+
+  const handleCommand = (cmd: WeekdayCommandType) => {
+    const res = executeWeekdayCommand(gameState, cmd, selectedGrindPlayerId);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleUpgradeFacility = (ft: FacilityType) => {
+    const res = upgradeFacility(gameState, ft);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleHireStaff = (staffId: string) => {
+    const res = hireStaffMember(gameState, staffId);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleAcceptSponsor = (offer: SponsorContract) => {
+    const next = acceptSponsorOffer(gameState, offer);
+    updateAndSave(next, `${offer.name} と契約しました！`);
+  };
+
+  const handleScoutPlayer = (playerId: string) => {
+    const res = scoutPlayer(gameState, playerId);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleSignPlayer = (playerId: string, replaceRole?: Role) => {
+    const res = signPlayerToClub(gameState, playerId, 2, replaceRole);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleSwapStarter = (subId: string, targetRole: Role) => {
+    const oldStarterId = playerClub.starterIds[targetRole];
+    const nextClub = {
+      ...playerClub,
+      starterIds: { ...playerClub.starterIds, [targetRole]: subId },
+      subIds: [
+        ...playerClub.subIds.filter((id) => id !== subId),
+        oldStarterId,
+      ],
+    };
+    updateAndSave(
+      {
+        ...gameState,
+        clubs: { ...gameState.clubs, [playerClub.id]: nextClub },
+      },
+      `${gameState.players[subId].name} を ${targetRole} のスタメンに設定しました。`
+    );
+  };
+
+  const handleCompleteSeries = (
+    matchId: string,
+    winnerClubId: string,
+    homeScore: number,
+    awayScore: number
+  ) => {
+    const nextSchedule = gameState.schedule.map((m) =>
+      m.id === matchId
+        ? { ...m, isCompleted: true, winnerClubId, homeScore, awayScore }
+        : m
+    );
+    const m = gameState.schedule.find((x) => x.id === matchId)!;
+    const loserId = winnerClubId === m.homeClubId ? m.awayClubId : m.homeClubId;
+    const nextClubs = { ...gameState.clubs };
+
+    nextClubs[winnerClubId] = {
+      ...nextClubs[winnerClubId],
+      splitWins: nextClubs[winnerClubId].splitWins + 1,
+      splitGameDiff: nextClubs[winnerClubId].splitGameDiff + Math.abs(homeScore - awayScore),
+      fanPopularity: Math.min(999, nextClubs[winnerClubId].fanPopularity + 6),
+    };
+    nextClubs[loserId] = {
+      ...nextClubs[loserId],
+      splitLosses: nextClubs[loserId].splitLosses + 1,
+      splitGameDiff: nextClubs[loserId].splitGameDiff - Math.abs(homeScore - awayScore),
+    };
+
+    const nextState: GameState = {
+      ...gameState,
+      clubs: nextClubs,
+      schedule: nextSchedule,
+      newsLog: [
+        {
+          week: gameState.currentWeek,
+          year: gameState.year,
+          message: `試合終了: ${nextClubs[m.homeClubId].shortName} ${homeScore} - ${awayScore} ${nextClubs[m.awayClubId].shortName}`,
+          type: 'MATCH',
+        },
+        ...gameState.newsLog,
+      ],
+    };
+
+    setActiveMatchModal(null);
+    updateAndSave(nextState, '試合結果を記録しました！');
+  };
+
+  const handleAdvanceWeek = () => {
+    const next = advanceWeek(gameState);
+    updateAndSave(next, `第${next.currentWeek}週（${getPhaseLabel(next.currentPhase)}）へ進みました。`);
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      {/* 上部ステータスバー */}
+      <header className="bg-slate-900 border-b border-slate-800 px-6 py-4">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <span className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-mono font-bold text-xs">
+                {playerClub.shortName}
+              </span>
+              <h1 className="text-xl font-bold text-white">{playerClub.name}</h1>
+              <span className="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 text-xs font-semibold">
+                {region.name} Tier {playerClub.tier}
+              </span>
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
+              {gameState.year}年 第<strong className="text-white">{gameState.currentWeek}</strong>/52週 —{' '}
+              <span className="text-amber-300 font-semibold">
+                {getPhaseLabel(gameState.currentPhase)}
+              </span>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-5">
+            <div className="text-right">
+              <p className="text-[11px] text-slate-400">クラブ資金</p>
+              <p
+                className={`text-base font-mono font-bold ${
+                  playerClub.funds < 0 ? 'text-rose-400' : 'text-amber-300'
+                }`}
+              >
+                {playerClub.funds.toLocaleString()} Cr
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-[11px] text-slate-400">ファン人気</p>
+              <p className="text-base font-mono font-bold text-emerald-300">
+                {playerClub.fanPopularity} / 999
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-[11px] text-slate-400">平日コマンド残</p>
+              <p className="text-base font-mono font-bold text-sky-300">
+                {gameState.commandsRemainingThisWeek} / 2
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleExportJson}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs cursor-pointer"
+              >
+                JSON出力
+              </button>
+              <button
+                type="button"
+                onClick={handleResetGame}
+                className="px-3 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900 border border-rose-800 text-rose-200 text-xs cursor-pointer"
+              >
+                リセット
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* ゲームオーバーバナー */}
+      {gameState.isGameOver && (
+        <div className="bg-rose-950 border-b border-rose-700 px-6 py-4 text-center">
+          <p className="text-rose-200 font-bold">
+            💀 クラブ破産によりゲームオーバーとなりました。右上の「リセット」からやり直してください。
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+      )}
+
+      {/* 通知トースト */}
+      {toastMsg && (
+        <div className="bg-amber-500/15 border-b border-amber-500/40 px-6 py-2 text-center text-xs text-amber-200 flex items-center justify-center gap-4">
+          <span>{toastMsg}</span>
+          <button
+            type="button"
+            onClick={() => setToastMsg(null)}
+            className="text-amber-400 hover:text-white cursor-pointer"
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            ✕
+          </button>
         </div>
+      )}
+
+      {/* ナビゲーションタブ */}
+      <nav className="bg-slate-900/60 border-b border-slate-800 px-6">
+        <div className="max-w-7xl mx-auto flex flex-wrap gap-2 py-2.5">
+          {(
+            [
+              { id: 'WEEKLY', label: '週次進行 & 平日コマンド' },
+              { id: 'ROSTER', label: 'ロスター & 特殊能力' },
+              { id: 'MANAGEMENT', label: '施設・スタッフ・スポンサー' },
+              { id: 'SCOUT', label: 'スカウト & FA市場' },
+              { id: 'STANDINGS', label: '順位表 & 全12リージョン' },
+            ] as { id: DashboardTab; label: string }[]
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                activeTab === t.id
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-600'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {/* メインエリア */}
+      <main className="flex-1 max-w-7xl w-full mx-auto p-6">
+        {activeTab === 'WEEKLY' && (
+          <div className="grid lg:grid-cols-3 gap-6">
+            {/* 左2カラム: 平日コマンド & 今週のマッチ */}
+            <div className="lg:col-span-2 space-y-6">
+              <section className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-bold text-white">
+                    平日フェーズ（最大2コマンド実行可能）
+                  </h2>
+                  <span className="text-xs text-slate-400">
+                    チャンプ特訓対象: {gameState.players[selectedGrindPlayerId]?.name}
+                  </span>
+                </div>
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {WEEKDAY_COMMANDS.map((cmd) => (
+                    <button
+                      key={cmd.type}
+                      type="button"
+                      disabled={
+                        gameState.commandsRemainingThisWeek <= 0 || gameState.isGameOver
+                      }
+                      onClick={() => handleCommand(cmd.type)}
+                      className="p-4 rounded-xl bg-slate-900 border border-slate-800 hover:border-amber-400/70 disabled:opacity-40 text-left transition-all cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <p className="font-bold text-sm text-white">{cmd.label}</p>
+                      <p className="text-xs text-slate-400 mt-1">{cmd.desc}</p>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="space-y-3">
+                <h2 className="text-lg font-bold text-white">週末フェーズ・公式戦</h2>
+                {thisWeekMatches.length === 0 ? (
+                  <div className="p-5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-400">
+                    今週の公式戦はありません。「次の週へ進む」で週次決算・次週へ進行できます。
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {thisWeekMatches.map((m) => {
+                      const home = gameState.clubs[m.homeClubId];
+                      const away = gameState.clubs[m.awayClubId];
+                      return (
+                        <div
+                          key={m.id}
+                          className="p-4 rounded-xl bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-3"
+                        >
+                          <div>
+                            <p className="text-[11px] font-mono text-amber-400">
+                              {m.competitionName} ({m.format}
+                              {m.isHardFearless ? ' / ハードフィアレス' : ''})
+                            </p>
+                            <p className="text-base font-bold text-white mt-0.5">
+                              {home.name} vs {away.name}
+                            </p>
+                          </div>
+                          {m.isCompleted ? (
+                            <span className="px-3 py-1.5 rounded-lg bg-slate-800 text-emerald-300 font-mono text-xs font-bold">
+                              終了 ({m.homeScore} - {m.awayScore})
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={gameState.isGameOver}
+                              onClick={() => setActiveMatchModal(m)}
+                              className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs cursor-pointer"
+                            >
+                              ドラフト＆試合へ
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="pt-2 flex justify-end">
+                  <button
+                    type="button"
+                    disabled={gameState.isGameOver}
+                    onClick={handleAdvanceWeek}
+                    className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-bold text-sm cursor-pointer shadow-lg shadow-indigo-600/20"
+                  >
+                    {uncompletedPlayerMatches.length > 0
+                      ? '未消化試合を自動進行して次の週へ'
+                      : '週末を終えて次の週へ進む'}
+                  </button>
+                </div>
+              </section>
+            </div>
+
+            {/* 右カラム: クラブニュース & 週次ログ */}
+            <aside className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col max-h-[560px]">
+              <h2 className="text-sm font-bold text-white mb-3 pb-2 border-b border-slate-800">
+                クラブ活動ログ
+              </h2>
+              <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+                {gameState.newsLog.map((n, idx) => (
+                  <div
+                    key={idx}
+                    className="p-2.5 rounded-lg bg-slate-950 border border-slate-800/80 text-xs"
+                  >
+                    <span className="font-mono text-[10px] text-slate-500 mr-1.5">
+                      [{n.year} W{n.week}]
+                    </span>
+                    <span className="text-slate-200">{n.message}</span>
+                  </div>
+                ))}
+              </div>
+            </aside>
+          </div>
+        )}
+
+        {activeTab === 'ROSTER' && (
+          <RosterPanel
+            club={playerClub}
+            players={gameState.players}
+            onSwapStarter={handleSwapStarter}
+            selectedGrindPlayerId={selectedGrindPlayerId}
+            onSelectGrindPlayer={setSelectedGrindPlayerId}
+          />
+        )}
+
+        {activeTab === 'MANAGEMENT' && (
+          <ManagementPanel
+            club={playerClub}
+            currentWeek={gameState.currentWeek}
+            staffMap={gameState.staff}
+            availableStaffIds={gameState.availableStaffIds}
+            onUpgradeFacility={handleUpgradeFacility}
+            onHireStaff={handleHireStaff}
+            onAcceptSponsor={handleAcceptSponsor}
+          />
+        )}
+
+        {activeTab === 'SCOUT' && (
+          <ScoutMarketPanel
+            club={playerClub}
+            players={gameState.players}
+            freeAgentIds={gameState.freeAgentIds}
+            scoutPoolIds={gameState.scoutPoolIds}
+            onScoutPlayer={handleScoutPlayer}
+            onSignPlayer={handleSignPlayer}
+          />
+        )}
+
+        {activeTab === 'STANDINGS' && (
+          <StandingsPanel
+            clubs={gameState.clubs}
+            playerClubId={gameState.playerClubId}
+            playerRegionId={gameState.playerRegionId}
+          />
+        )}
       </main>
+
+      {activeMatchModal && (
+        <MatchModal
+          match={activeMatchModal}
+          homeClub={gameState.clubs[activeMatchModal.homeClubId]}
+          awayClub={gameState.clubs[activeMatchModal.awayClubId]}
+          playerClubId={gameState.playerClubId}
+          players={gameState.players}
+          onCompleteSeries={handleCompleteSeries}
+          onClose={() => setActiveMatchModal(null)}
+        />
+      )}
     </div>
   );
 }

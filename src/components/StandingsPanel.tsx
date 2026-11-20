@@ -1,0 +1,130 @@
+'use client';
+
+import React, { useState } from 'react';
+import { REGIONS } from '@/data/regions';
+import { Club, RegionId } from '@/types/game';
+
+interface StandingsPanelProps {
+  clubs: Record<string, Club>;
+  playerClubId: string;
+  playerRegionId: RegionId;
+}
+
+export default function StandingsPanel({
+  clubs,
+  playerClubId,
+  playerRegionId,
+}: StandingsPanelProps) {
+  const playerClub = clubs[playerClubId];
+  const [selectedRegion, setSelectedRegion] = useState<RegionId>(playerRegionId);
+  const [selectedTier, setSelectedTier] = useState<1 | 2 | 3>(playerClub.tier);
+
+  const filteredClubs = Object.values(clubs)
+    .filter((c) => c.regionId === selectedRegion && c.tier === selectedTier)
+    .sort((a, b) => {
+      if (b.splitWins !== a.splitWins) return b.splitWins - a.splitWins;
+      if (b.splitGameDiff !== a.splitGameDiff) return b.splitGameDiff - a.splitGameDiff;
+      return b.clubPrestige - a.clubPrestige;
+    });
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {(Object.keys(REGIONS) as RegionId[]).map((rid) => (
+            <button
+              key={rid}
+              type="button"
+              onClick={() => setSelectedRegion(rid)}
+              className={`px-2.5 py-1 rounded text-xs font-mono font-bold cursor-pointer ${
+                selectedRegion === rid
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-600'
+              }`}
+            >
+              {rid}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex gap-1.5">
+          {([1, 2, 3] as const).map((tier) => (
+            <button
+              key={tier}
+              type="button"
+              onClick={() => setSelectedTier(tier)}
+              className={`px-3 py-1 rounded text-xs font-bold cursor-pointer ${
+                selectedTier === tier
+                  ? 'bg-indigo-500 text-white'
+                  : 'bg-slate-900 text-slate-300 border border-slate-800'
+              }`}
+            >
+              Tier {tier}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+          <h3 className="font-bold text-white text-sm">
+            {REGIONS[selectedRegion].fullName} — Tier {selectedTier}
+          </h3>
+          {REGIONS[selectedRegion].isAlwaysHardFearless && (
+            <span className="text-[11px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">
+              常時ハードフィアレス
+            </span>
+          )}
+        </div>
+
+        {filteredClubs.length === 0 ? (
+          <p className="p-6 text-center text-xs text-slate-500">
+            このリージョンの Tier {selectedTier} クラブデータはありません。
+          </p>
+        ) : (
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-950 text-slate-400 font-mono">
+              <tr>
+                <th className="py-2.5 px-4">#</th>
+                <th className="py-2.5 px-4">クラブ</th>
+                <th className="py-2.5 px-4 text-right">勝</th>
+                <th className="py-2.5 px-4 text-right">敗</th>
+                <th className="py-2.5 px-4 text-right">得失</th>
+                <th className="py-2.5 px-4 text-right">クラブ格</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/70">
+              {filteredClubs.map((c, idx) => (
+                <tr
+                  key={c.id}
+                  className={
+                    c.id === playerClubId
+                      ? 'bg-amber-500/10 text-amber-200 font-semibold'
+                      : 'hover:bg-slate-800/40 text-slate-200'
+                  }
+                >
+                  <td className="py-2.5 px-4 font-mono">{idx + 1}</td>
+                  <td className="py-2.5 px-4">
+                    <span className="font-mono text-slate-400 mr-2">[{c.shortName}]</span>
+                    {c.name}
+                    {c.isAcademyTeam && (
+                      <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                        Academy
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-2.5 px-4 text-right font-mono">{c.splitWins}</td>
+                  <td className="py-2.5 px-4 text-right font-mono">{c.splitLosses}</td>
+                  <td className="py-2.5 px-4 text-right font-mono">
+                    {c.splitGameDiff > 0 ? `+${c.splitGameDiff}` : c.splitGameDiff}
+                  </td>
+                  <td className="py-2.5 px-4 text-right font-mono">{c.clubPrestige}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
