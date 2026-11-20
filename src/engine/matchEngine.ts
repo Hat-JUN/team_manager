@@ -205,14 +205,21 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
 
       spikeSum += getSpikeBonus(spike, turn);
 
-      // 熟練度 + 1v1カウンター + パッチメタ補正
+      // 熟練度 + 1v1カウンター + パッチメタ補正 (S:+16 / A:+7 / B:0 / C:-7 / D:-16)
       modifierSum += masteryBonus[role];
       if (turn <= 2) {
         modifierSum += counterBonus[role];
       }
       if (input.currentPatch && champ) {
-        if (input.currentPatch.buffedChampionIds.includes(champ.id)) modifierSum += 12;
-        if (input.currentPatch.nerfedChampionIds.includes(champ.id)) modifierSum -= 10;
+        const tier = input.currentPatch.tiers?.[champ.id];
+        if (tier === 'S') modifierSum += 16;
+        else if (tier === 'A') modifierSum += 7;
+        else if (tier === 'C') modifierSum -= 7;
+        else if (tier === 'D') modifierSum -= 16;
+        else {
+          if (input.currentPatch.buffedChampionIds.includes(champ.id)) modifierSum += 12;
+          if (input.currentPatch.nerfedChampionIds.includes(champ.id)) modifierSum -= 10;
+        }
       }
 
       // コンディション & 疲労 & 外国人枠ペナルティ & サブロール起用ペナルティ

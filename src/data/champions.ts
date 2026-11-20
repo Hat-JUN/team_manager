@@ -1,4 +1,4 @@
-import { Archetype, Champion, Role } from '@/types/game';
+import { Archetype, Champion, MetaTier, Role } from '@/types/game';
 
 /**
  * 5大戦術アーキタイプ（星型5すくみ相性）
@@ -1201,35 +1201,56 @@ export function compareArchetypeMatchup(a: Archetype, b: Archetype): 1 | -1 | 0 
 }
 
 /**
- * スプリット・国際大会ごとのチャンピオンパッチ（メタ）を生成する
- * 各ロール2〜3体＋フレックスをバフ(+12)、約10体をナーフ(-10)に設定
+ * スプリット・国際大会ごとのチャンピオンパッチ（S/A/B/C/D メタ）を生成する
+ * S(8体: +16) / A(24体: +7) / B(36体: ±0) / C(24体: -7) / D(8体: -16)
  */
 export function generatePatchMeta(version: string, label: string): {
   version: string;
   label: string;
   favoredArchetype: Archetype;
+  tiers: Record<string, MetaTier>;
   buffedChampionIds: string[];
   nerfedChampionIds: string[];
 } {
   const archetypes: Archetype[] = ['DIVE', 'POKE', 'PROTECT', 'CONTROL', 'SPLIT'];
   const favoredArchetype = archetypes[Math.floor(Math.random() * archetypes.length)];
-  const shuffled = [...CHAMPIONS].sort(() => Math.random() - 0.5);
 
-  // 優遇アーキタイプを中心に15体をメタバフ、10体をナーフ
-  const favoredPool = shuffled.filter((c) => c.archetype === favoredArchetype);
-  const others = shuffled.filter((c) => c.archetype !== favoredArchetype);
+  // 優遇アーキタイプがやや上位Tierに入りやすいように重み付きシャッフル
+  const weighted = [...CHAMPIONS].sort((a, b) => {
+    const wa = (a.archetype === favoredArchetype ? 0.25 : 0) + Math.random();
+    const wb = (b.archetype === favoredArchetype ? 0.25 : 0) + Math.random();
+    return wb - wa;
+  });
 
-  const buffedChampionIds = [...favoredPool.slice(0, 8), ...others.slice(0, 7)].map((c) => c.id);
-  const buffedSet = new Set(buffedChampionIds);
-  const nerfedChampionIds = shuffled
-    .filter((c) => !buffedSet.has(c.id))
-    .slice(0, 10)
-    .map((c) => c.id);
+  const tiers: Record<string, MetaTier> = {};
+  const buffedChampionIds: string[] = [];
+  const nerfedChampionIds: string[] = [];
+
+  weighted.forEach((c, idx) => {
+    let tier: MetaTier;
+    if (idx < 8) {
+      tier = 'S';
+      buffedChampionIds.push(c.id);
+    } else if (idx < 32) {
+      tier = 'A';
+      buffedChampionIds.push(c.id);
+    } else if (idx < 68) {
+      tier = 'B';
+    } else if (idx < 92) {
+      tier = 'C';
+      nerfedChampionIds.push(c.id);
+    } else {
+      tier = 'D';
+      nerfedChampionIds.push(c.id);
+    }
+    tiers[c.id] = tier;
+  });
 
   return {
     version,
     label,
     favoredArchetype,
+    tiers,
     buffedChampionIds,
     nerfedChampionIds,
   };

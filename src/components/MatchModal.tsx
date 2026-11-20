@@ -1,19 +1,22 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ARCHETYPE_LABELS,
   CHAMPIONS,
   CHAMPION_MAP,
   getChampionsForRole,
 } from '@/data/champions';
-import { runAutoDraft } from '@/engine/draftEngine';
+import { runAutoDraft, scoreChampionForAI } from '@/engine/draftEngine';
 import { simulateSingleGame } from '@/engine/matchEngine';
 import {
   Archetype,
+  Champion,
   Club,
+  MetaTier,
   PatchMeta,
   Player,
+  PowerSpike,
   Role,
   ScheduledMatch,
   SingleGameResult,
@@ -40,18 +43,99 @@ interface MatchModalProps {
 
 const ROLES: Role[] = ['TOP', 'JG', 'MID', 'ADC', 'SUP'];
 
-const PICK_SEQUENCE: { side: 'BLUE' | 'RED'; label: string }[] = [
-  { side: 'BLUE', label: 'B1' },
-  { side: 'RED', label: 'R1' },
-  { side: 'RED', label: 'R2' },
-  { side: 'BLUE', label: 'B2' },
-  { side: 'BLUE', label: 'B3' },
-  { side: 'RED', label: 'R3' },
-  { side: 'RED', label: 'R4' },
-  { side: 'BLUE', label: 'B4' },
-  { side: 'BLUE', label: 'B5' },
-  { side: 'RED', label: 'R5' },
+type DraftPhaseName = '1st BAN' | '1st PICK' | '2nd BAN' | '2nd PICK';
+
+interface DraftStep {
+  phase: DraftPhaseName;
+  type: 'BAN' | 'PICK';
+  side: 'BLUE' | 'RED';
+  slotIndex: number; // BAN: 0..4, PICK: 0..4
+  label: string;
+}
+
+/**
+ * LoLプロシーン準拠 4段階・全20ステップ BAN/PICK シーケンス
+ */
+const DRAFT_STEPS: DraftStep[] = [
+  // 1st BAN Phase (B-R-B-R-B-R)
+  { phase: '1st BAN', type: 'BAN', side: 'BLUE', slotIndex: 0, label: 'Blue BAN 1' },
+  { phase: '1st BAN', type: 'BAN', side: 'RED', slotIndex: 0, label: 'Red BAN 1' },
+  { phase: '1st BAN', type: 'BAN', side: 'BLUE', slotIndex: 1, label: 'Blue BAN 2' },
+  { phase: '1st BAN', type: 'BAN', side: 'RED', slotIndex: 1, label: 'Red BAN 2' },
+  { phase: '1st BAN', type: 'BAN', side: 'BLUE', slotIndex: 2, label: 'Blue BAN 3' },
+  { phase: '1st BAN', type: 'BAN', side: 'RED', slotIndex: 2, label: 'Red BAN 3' },
+  // 1st PICK Phase (B1 - R1,R2 - B2,B3 - R3)
+  { phase: '1st PICK', type: 'PICK', side: 'BLUE', slotIndex: 0, label: 'Blue PICK 1' },
+  { phase: '1st PICK', type: 'PICK', side: 'RED', slotIndex: 0, label: 'Red PICK 1' },
+  { phase: '1st PICK', type: 'PICK', side: 'RED', slotIndex: 1, label: 'Red PICK 2' },
+  { phase: '1st PICK', type: 'PICK', side: 'BLUE', slotIndex: 1, label: 'Blue PICK 2' },
+  { phase: '1st PICK', type: 'PICK', side: 'BLUE', slotIndex: 2, label: 'Blue PICK 3' },
+  { phase: '1st PICK', type: 'PICK', side: 'RED', slotIndex: 2, label: 'Red PICK 3' },
+  // 2nd BAN Phase (R4 - B4 - R5 - B5)
+  { phase: '2nd BAN', type: 'BAN', side: 'RED', slotIndex: 3, label: 'Red BAN 4' },
+  { phase: '2nd BAN', type: 'BAN', side: 'BLUE', slotIndex: 3, label: 'Blue BAN 4' },
+  { phase: '2nd BAN', type: 'BAN', side: 'RED', slotIndex: 4, label: 'Red BAN 5' },
+  { phase: '2nd BAN', type: 'BAN', side: 'BLUE', slotIndex: 4, label: 'Blue BAN 5' },
+  // 2nd PICK Phase (R4 - B4,B5 - R5)
+  { phase: '2nd PICK', type: 'PICK', side: 'RED', slotIndex: 3, label: 'Red PICK 4' },
+  { phase: '2nd PICK', type: 'PICK', side: 'BLUE', slotIndex: 3, label: 'Blue PICK 4' },
+  { phase: '2nd PICK', type: 'PICK', side: 'BLUE', slotIndex: 4, label: 'Blue PICK 5' },
+  { phase: '2nd PICK', type: 'PICK', side: 'RED', slotIndex: 4, label: 'Red PICK 5' },
 ];
+
+const TIER_ORDER: Record<MetaTier, number> = { S: 5, A: 4, B: 3, C: 2, D: 1 };
+const SPIKE_ORDER: Record<PowerSpike, number> = {
+  EARLY: 1,
+  EARLY_MID: 2,
+  MID: 3,
+  MID_LATE: 4,
+  LATE: 5,
+};
+
+function getTierBadgeStyle(tier: MetaTier): string {
+  switch (tier) {
+    case 'S':
+      return 'bg-amber-500 text-slate-950 border-amber-300';
+    case 'A':
+      return 'bg-emerald-500/25 text-emerald-300 border-emerald-400/60';
+    case 'B':
+      return 'bg-slate-700/70 text-slate-200 border-slate-600';
+    case 'C':
+      return 'bg-orange-500/20 text-orange-300 border-orange-400/50';
+    case 'D':
+      return 'bg-rose-500/25 text-rose-300 border-rose-400/60';
+  }
+}
+
+function getRoleBadgeStyle(role: Role): string {
+  switch (role) {
+    case 'TOP':
+      return 'bg-red-500/20 text-red-300 border-red-500/40';
+    case 'JG':
+      return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+    case 'MID':
+      return 'bg-sky-500/20 text-sky-300 border-sky-500/40';
+    case 'ADC':
+      return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+    case 'SUP':
+      return 'bg-purple-500/20 text-purple-300 border-purple-500/40';
+  }
+}
+
+function getSpikeBadge(spike: PowerSpike): { label: string; cls: string } {
+  switch (spike) {
+    case 'EARLY':
+      return { label: 'EARLY', cls: 'bg-orange-500/20 text-orange-300 border-orange-400/50' };
+    case 'EARLY_MID':
+      return { label: 'E-MID', cls: 'bg-yellow-500/20 text-yellow-300 border-yellow-400/50' };
+    case 'MID':
+      return { label: 'MID', cls: 'bg-cyan-500/20 text-cyan-300 border-cyan-400/50' };
+    case 'MID_LATE':
+      return { label: 'M-LATE', cls: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/50' };
+    case 'LATE':
+      return { label: 'LATE', cls: 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-400/50' };
+  }
+}
 
 export default function MatchModal({
   match,
@@ -85,14 +169,17 @@ export default function MatchModal({
   const [draftMode, setDraftMode] = useState<'MANUAL' | 'AUTO'>('MANUAL');
   const [preferredArch, setPreferredArch] = useState<Archetype | 'AUTO'>('AUTO');
 
-  // 交互ターン制手動ドラフト state
-  const [phase, setPhase] = useState<'BAN' | 'PICK'>('BAN');
-  const [playerBans, setPlayerBans] = useState<string[]>([]);
-  const [enemyBans, setEnemyBans] = useState<string[]>([]);
+  // 4段階ドラフト state
+  const [stepIndex, setStepIndex] = useState(0);
+  const [blueBans, setBlueBans] = useState<(string | null)[]>([null, null, null, null, null]);
+  const [redBans, setRedBans] = useState<(string | null)[]>([null, null, null, null, null]);
   const [bluePicks, setBluePicks] = useState<Partial<Record<Role, string>>>({});
   const [redPicks, setRedPicks] = useState<Partial<Record<Role, string>>>({});
-  const [pickStepIndex, setPickStepIndex] = useState(0);
   const [activePickRole, setActivePickRole] = useState<Role>('TOP');
+
+  // フィルター・ソート UI state
+  const [laneFilter, setLaneFilter] = useState<Role | 'ALL'>('ALL');
+  const [sortBy, setSortBy] = useState<'TIER' | 'MASTERY' | 'SPIKE' | 'ARCHETYPE'>('TIER');
 
   const [currentGameResult, setCurrentGameResult] = useState<SingleGameResult | null>(null);
   const [lastPlayerPicks, setLastPlayerPicks] = useState<Partial<Record<Role, string>>>({});
@@ -115,115 +202,191 @@ export default function MatchModal({
   const seriesFinished = homeScore >= winsNeeded || awayScore >= winsNeeded;
   const isGame7Blind = Boolean(match.isBlindPickGame7 && gameNumber === 7);
 
-  const lockedSet = useMemo(() => new Set(isGame7Blind ? [] : fearlessLocked), [fearlessLocked, isGame7Blind]);
+  const lockedSet = useMemo(
+    () => new Set(isGame7Blind ? [] : fearlessLocked),
+    [fearlessLocked, isGame7Blind]
+  );
+
   const unavailableSet = useMemo(() => {
     const s = new Set<string>(lockedSet);
-    playerBans.forEach((id) => s.add(id));
-    enemyBans.forEach((id) => s.add(id));
+    blueBans.forEach((id) => id && s.add(id));
+    redBans.forEach((id) => id && s.add(id));
     Object.values(bluePicks).forEach((id) => id && s.add(id));
     Object.values(redPicks).forEach((id) => id && s.add(id));
     return s;
-  }, [lockedSet, playerBans, enemyBans, bluePicks, redPicks]);
+  }, [lockedSet, blueBans, redBans, bluePicks, redPicks]);
+
+  const currentStep = stepIndex < DRAFT_STEPS.length ? DRAFT_STEPS[stepIndex] : null;
+  const draftComplete =
+    ROLES.every((r) => Boolean(bluePicks[r])) &&
+    ROLES.every((r) => Boolean(redPicks[r]));
+
+  // AIのターンを自動進行（次のプレイヤーターンまたは完了まで）
+  useEffect(() => {
+    if (draftMode !== 'MANUAL' || currentGameResult || isGame7Blind) return;
+    if (stepIndex >= DRAFT_STEPS.length) return;
+
+    const step = DRAFT_STEPS[stepIndex];
+    if (step.side === playerSide) {
+      // プレイヤーターンに突入したら適切なフィルターを設定
+      if (step.type === 'PICK') {
+        const pMap = playerIsHome ? bluePicks : redPicks;
+        const openRole = pMap[activePickRole]
+          ? ROLES.find((r) => !pMap[r]) ?? activePickRole
+          : activePickRole;
+        setActivePickRole(openRole);
+        setLaneFilter(openRole);
+      }
+      return;
+    }
+
+    // AIの手番を少しだけ遅延または即時実行
+    const timer = setTimeout(() => {
+      const used = new Set<string>(lockedSet);
+      blueBans.forEach((id) => id && used.add(id));
+      redBans.forEach((id) => id && used.add(id));
+      Object.values(bluePicks).forEach((id) => id && used.add(id));
+      Object.values(redPicks).forEach((id) => id && used.add(id));
+
+      if (step.type === 'BAN') {
+        // 相手の得意【神域】/【◎】とS/Aメタを優先BAN
+        const candidates = CHAMPIONS.filter((c) => !used.has(c.id));
+        candidates.sort((a, b) => {
+          const scoreBan = (c: Champion) => {
+            let s = 0;
+            const tier = currentPatch?.tiers?.[c.id] ?? 'B';
+            s += TIER_ORDER[tier] * 18;
+            for (const r of ROLES) {
+              if (!playerPicks[r]) {
+                const rank = playerRoster[r].masteries[c.id]?.rank;
+                if (rank === 'GOD') s += 70;
+                else if (rank === 'DOUBLE_O') s += 35;
+              }
+            }
+            return s + Math.random() * 10;
+          };
+          return scoreBan(b) - scoreBan(a);
+        });
+        const banId = candidates[0]?.id;
+        if (banId) {
+          if (step.side === 'BLUE') {
+            setBlueBans((prev) => {
+              const next = [...prev];
+              next[step.slotIndex] = banId;
+              return next;
+            });
+          } else {
+            setRedBans((prev) => {
+              const next = [...prev];
+              next[step.slotIndex] = banId;
+              return next;
+            });
+          }
+        }
+      } else {
+        // AI PICK
+        const targetMap = step.side === 'BLUE' ? bluePicks : redPicks;
+        const enemyMap = step.side === 'BLUE' ? redPicks : bluePicks;
+        const openRole = ROLES.find((r) => !targetMap[r]) ?? 'TOP';
+        const allyChamps = Object.values(targetMap)
+          .map((id) => (id ? CHAMPION_MAP[id] : undefined))
+          .filter((c): c is Champion => Boolean(c));
+        const enemyChamps = Object.values(enemyMap)
+          .map((id) => (id ? CHAMPION_MAP[id] : undefined))
+          .filter((c): c is Champion => Boolean(c));
+
+        const candidates = CHAMPIONS.filter(
+          (c) => c.roles.includes(openRole) && !used.has(c.id)
+        );
+        const pool = candidates.length > 0 ? candidates : CHAMPIONS.filter((c) => !used.has(c.id));
+        pool.sort(
+          (a, b) =>
+            scoreChampionForAI(b, openRole, enemyRoster[openRole], allyChamps, enemyChamps, undefined, currentPatch) -
+            scoreChampionForAI(a, openRole, enemyRoster[openRole], allyChamps, enemyChamps, undefined, currentPatch)
+        );
+        const chosen = pool[0];
+        if (chosen) {
+          if (step.side === 'BLUE') {
+            setBluePicks((prev) => ({ ...prev, [openRole]: chosen.id }));
+          } else {
+            setRedPicks((prev) => ({ ...prev, [openRole]: chosen.id }));
+          }
+        }
+      }
+      setStepIndex((i) => i + 1);
+    }, 120);
+
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepIndex, draftMode, currentGameResult, isGame7Blind]);
 
   const playerPicks = playerIsHome ? bluePicks : redPicks;
   const enemyPicks = playerIsHome ? redPicks : bluePicks;
 
-  const advanceAIUntilPlayerTurn = (
-    startIdx: number,
-    currBlue: Partial<Record<Role, string>>,
-    currRed: Partial<Record<Role, string>>,
-    usedIds: Set<string>
-  ) => {
-    let idx = startIdx;
-    const nextBlue = { ...currBlue };
-    const nextRed = { ...currRed };
+  const handlePlayerAction = (champId: string) => {
+    if (!currentStep || currentStep.side !== playerSide) return;
 
-    while (idx < PICK_SEQUENCE.length && PICK_SEQUENCE[idx].side !== playerSide) {
-      const targetEnemyMap = playerIsHome ? nextRed : nextBlue;
-      const openRole = ROLES.find((r) => !targetEnemyMap[r]) ?? 'TOP';
-      const candidates = CHAMPIONS.filter(
-        (c) => c.roles.includes(openRole) && !usedIds.has(c.id)
-      );
-      candidates.sort((a, b) => {
-        const ra = enemyRoster[openRole].masteries[a.id]?.rank;
-        const rb = enemyRoster[openRole].masteries[b.id]?.rank;
-        const val = (rk?: string) => (rk === 'GOD' ? 4 : rk === 'DOUBLE_O' ? 3 : rk === 'SINGLE_O' ? 2 : rk === 'CROSS' ? 0 : 1);
-        return val(rb) - val(ra);
-      });
-      const chosen = candidates[0] ?? CHAMPIONS.find((c) => !usedIds.has(c.id))!;
-      usedIds.add(chosen.id);
-      targetEnemyMap[openRole] = chosen.id;
-      idx++;
-    }
-
-    setBluePicks(nextBlue);
-    setRedPicks(nextRed);
-    setPickStepIndex(idx);
-
-    // 次に開いているプレイヤーロールを自動選択
-    const pMap = playerIsHome ? nextBlue : nextRed;
-    const nextOpenRole = ROLES.find((r) => !pMap[r]);
-    if (nextOpenRole) setActivePickRole(nextOpenRole);
-  };
-
-  const handleToggleBan = (champId: string) => {
-    if (playerBans.includes(champId)) {
-      setPlayerBans(playerBans.filter((id) => id !== champId));
-    } else if (playerBans.length < 5) {
-      setPlayerBans([...playerBans, champId]);
-    }
-  };
-
-  const handleConfirmBans = () => {
-    // AIが5BANを実行してPICKフェーズへ
-    const used = new Set<string>([...lockedSet, ...playerBans]);
-    const aiBans: string[] = [];
-    for (const r of ROLES) {
-      if (aiBans.length >= 5) break;
-      const godOrDouble = Object.values(playerRoster[r].masteries).find(
-        (m) => (m.rank === 'GOD' || m.rank === 'DOUBLE_O') && !used.has(m.championId)
-      );
-      if (godOrDouble) {
-        used.add(godOrDouble.championId);
-        aiBans.push(godOrDouble.championId);
+    if (currentStep.type === 'BAN') {
+      if (playerSide === 'BLUE') {
+        setBlueBans((prev) => {
+          const next = [...prev];
+          next[currentStep.slotIndex] = champId;
+          return next;
+        });
+      } else {
+        setRedBans((prev) => {
+          const next = [...prev];
+          next[currentStep.slotIndex] = champId;
+          return next;
+        });
       }
-    }
-    for (const c of CHAMPIONS) {
-      if (aiBans.length >= 5) break;
-      if (!used.has(c.id)) {
-        used.add(c.id);
-        aiBans.push(c.id);
+      setStepIndex((i) => i + 1);
+    } else {
+      if (playerPicks[activePickRole]) return;
+      if (playerSide === 'BLUE') {
+        setBluePicks((prev) => ({ ...prev, [activePickRole]: champId }));
+      } else {
+        setRedPicks((prev) => ({ ...prev, [activePickRole]: champId }));
       }
+      setStepIndex((i) => i + 1);
     }
-    setEnemyBans(aiBans);
-    setPhase('PICK');
-    advanceAIUntilPlayerTurn(0, {}, {}, used);
   };
 
-  const handleSelectPick = (champId: string) => {
-    if (pickStepIndex >= PICK_SEQUENCE.length) return;
-    if (playerPicks[activePickRole]) return;
+  // フィルター＆ソート済みチャンピオンリスト
+  const displayedChampions = useMemo(() => {
+    const base =
+      laneFilter === 'ALL' ? CHAMPIONS : getChampionsForRole(laneFilter);
 
-    const nextBlue = { ...bluePicks };
-    const nextRed = { ...redPicks };
-    if (playerIsHome) nextBlue[activePickRole] = champId;
-    else nextRed[activePickRole] = champId;
+    const masteryVal = (cid: string) => {
+      const rk = playerRoster[activePickRole]?.masteries[cid]?.rank;
+      return rk === 'GOD' ? 4 : rk === 'DOUBLE_O' ? 3 : rk === 'SINGLE_O' ? 2 : rk === 'CROSS' ? 0 : 1;
+    };
 
-    const used = new Set(unavailableSet);
-    used.add(champId);
-
-    advanceAIUntilPlayerTurn(pickStepIndex + 1, nextBlue, nextRed, used);
-  };
-
-  const allManualPicked =
-    ROLES.every((r) => Boolean(bluePicks[r])) &&
-    ROLES.every((r) => Boolean(redPicks[r]));
+    return [...base].sort((a, b) => {
+      if (sortBy === 'TIER') {
+        const ta = TIER_ORDER[currentPatch?.tiers?.[a.id] ?? 'B'];
+        const tb = TIER_ORDER[currentPatch?.tiers?.[b.id] ?? 'B'];
+        if (tb !== ta) return tb - ta;
+        return masteryVal(b.id) - masteryVal(a.id);
+      }
+      if (sortBy === 'MASTERY') {
+        const ma = masteryVal(a.id);
+        const mb = masteryVal(b.id);
+        if (mb !== ma) return mb - ma;
+        return TIER_ORDER[currentPatch?.tiers?.[b.id] ?? 'B'] - TIER_ORDER[currentPatch?.tiers?.[a.id] ?? 'B'];
+      }
+      if (sortBy === 'SPIKE') {
+        return SPIKE_ORDER[a.spike] - SPIKE_ORDER[b.spike];
+      }
+      return a.archetype.localeCompare(b.archetype);
+    });
+  }, [laneFilter, sortBy, currentPatch, playerRoster, activePickRole]);
 
   const handleRunGame = () => {
     let finalBluePicks: Record<Role, string>;
     let finalRedPicks: Record<Role, string>;
 
-    if (draftMode === 'MANUAL' && allManualPicked) {
+    if (draftMode === 'MANUAL' && draftComplete) {
       finalBluePicks = bluePicks as Record<Role, string>;
       finalRedPicks = redPicks as Record<Role, string>;
     } else {
@@ -274,13 +437,13 @@ export default function MatchModal({
 
   const handleNextGame = () => {
     setGameNumber((g) => g + 1);
-    setPhase('BAN');
-    setPlayerBans([]);
-    setEnemyBans([]);
+    setStepIndex(0);
+    setBlueBans([null, null, null, null, null]);
+    setRedBans([null, null, null, null, null]);
     setBluePicks({});
     setRedPicks({});
-    setPickStepIndex(0);
     setActivePickRole('TOP');
+    setLaneFilter('ALL');
     setCurrentGameResult(null);
   };
 
@@ -288,11 +451,6 @@ export default function MatchModal({
     const winnerId = homeScore >= awayScore ? homeClub.id : awayClub.id;
     onCompleteSeries(match.id, winnerId, homeScore, awayScore, lastPlayerPicks);
   };
-
-  const roleCandidates = useMemo(
-    () => (phase === 'BAN' ? CHAMPIONS : getChampionsForRole(activePickRole)),
-    [phase, activePickRole]
-  );
 
   const renderGoldGraph = (res: SingleGameResult) => {
     const width = 520;
@@ -331,8 +489,9 @@ export default function MatchModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="max-w-5xl w-full bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden my-6">
+    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+      <div className="max-w-6xl w-full bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden my-4">
+        {/* ヘッダー */}
         <div className="px-6 py-4 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs font-mono text-amber-400">
@@ -341,11 +500,11 @@ export default function MatchModal({
               {isGame7Blind ? ' / Game 7 ブラインドピック' : ''})
             </p>
             <h2 className="text-xl font-bold text-white flex items-center gap-3 mt-0.5">
-              <span>{homeClub.name}</span>
+              <span className="text-sky-300">{homeClub.name}</span>
               <span className="px-3 py-0.5 rounded bg-slate-800 font-mono text-amber-300">
                 {homeScore} - {awayScore}
               </span>
-              <span>{awayClub.name}</span>
+              <span className="text-rose-300">{awayClub.name}</span>
             </h2>
           </div>
           <div className="flex items-center gap-2">
@@ -360,9 +519,10 @@ export default function MatchModal({
           </div>
         </div>
 
-        <div className="p-6 max-h-[78vh] overflow-y-auto space-y-5">
+        <div className="p-5 max-h-[82vh] overflow-y-auto space-y-4">
           {!currentGameResult ? (
             <>
+              {/* モード切替 & パッチ/ラボ情報 */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex gap-2">
                   <button
@@ -372,7 +532,7 @@ export default function MatchModal({
                       draftMode === 'MANUAL' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'
                     }`}
                   >
-                    交互ターン制 手動ドラフト
+                    プロシーン4段階 手動ドラフト
                   </button>
                   <button
                     type="button"
@@ -385,7 +545,7 @@ export default function MatchModal({
                   </button>
                 </div>
 
-                <div className="flex items-center gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
                   {currentPatch && (
                     <span className="px-2.5 py-1 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono">
                       Patch {currentPatch.version} ({currentPatch.favoredArchetype})
@@ -428,28 +588,79 @@ export default function MatchModal({
                   </div>
                 </div>
               ) : (
-                <div className="space-y-4">
-                  {/* 両チーム状況パネル */}
+                <div className="space-y-3">
+                  {/* プロシーン4段階進行バナー */}
+                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {(['1st BAN', '1st PICK', '2nd BAN', '2nd PICK'] as DraftPhaseName[]).map((ph) => {
+                        const isCur = currentStep?.phase === ph;
+                        return (
+                          <span
+                            key={ph}
+                            className={`px-2.5 py-1 rounded text-[11px] font-bold font-mono ${
+                              isCur
+                                ? 'bg-amber-500 text-slate-950'
+                                : 'bg-slate-900 text-slate-500 border border-slate-800'
+                            }`}
+                          >
+                            {ph}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <span className="text-xs font-bold text-amber-300">
+                      {draftComplete
+                        ? '✅ 全BAN/PICK完了！試合を開始できます'
+                        : currentStep?.side === playerSide
+                        ? `▶ あなたの番: ${currentStep.label} ${
+                            currentStep.type === 'PICK' ? `（配置先: ${activePickRole}）` : '（BAN対象を選択）'
+                          }`
+                        : `⏳ 相手 (${enemyClub.shortName}) 思考中...`}
+                    </span>
+                  </div>
+
+                  {/* Blue / Red 両チーム BAN & PICK ボード */}
                   <div className="grid md:grid-cols-2 gap-3">
+                    {/* Blue Side */}
                     <div className="p-3 rounded-xl bg-slate-950 border border-sky-500/30 space-y-2">
-                      <p className="text-xs font-bold text-sky-300">自軍 ({playerClub.shortName})</p>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-sky-300">
+                          BLUE: {homeClub.shortName} {playerIsHome ? '(あなた)' : '(相手)'}
+                        </span>
+                        <div className="flex gap-1">
+                          {blueBans.map((bid, i) => (
+                            <span
+                              key={i}
+                              className="px-1.5 py-0.5 rounded text-[10px] bg-slate-900 border border-rose-500/30 text-rose-300 font-mono"
+                            >
+                              {bid ? `✕${CHAMPION_MAP[bid]?.name}` : `B${i + 1}`}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
                       <div className="grid grid-cols-5 gap-1.5">
                         {ROLES.map((r) => {
-                          const cid = playerPicks[r];
+                          const cid = bluePicks[r];
                           const champ = cid ? CHAMPION_MAP[cid] : null;
+                          const isSelectable = playerIsHome && currentStep?.type === 'PICK' && !cid;
                           return (
                             <button
                               key={r}
                               type="button"
-                              disabled={phase === 'BAN'}
-                              onClick={() => setActivePickRole(r)}
-                              className={`p-2 rounded border text-left text-[11px] cursor-pointer ${
-                                phase === 'PICK' && activePickRole === r
-                                  ? 'border-amber-400 bg-amber-500/15'
-                                  : 'border-slate-800 bg-slate-900'
+                              disabled={!isSelectable}
+                              onClick={() => {
+                                setActivePickRole(r);
+                                setLaneFilter(r);
+                              }}
+                              className={`p-2 rounded border text-left text-[11px] ${
+                                playerIsHome && currentStep?.type === 'PICK' && activePickRole === r
+                                  ? 'border-amber-400 bg-amber-500/15 cursor-pointer'
+                                  : isSelectable
+                                  ? 'border-slate-700 bg-slate-900 hover:border-slate-500 cursor-pointer'
+                                  : 'border-slate-800 bg-slate-900/70'
                               }`}
                             >
-                              <div className="font-mono font-bold text-amber-300">{r}</div>
+                              <div className="font-mono font-bold text-sky-300">{r}</div>
                               <div className="truncate text-white mt-0.5">{champ ? champ.name : '---'}</div>
                             </button>
                           );
@@ -457,81 +668,112 @@ export default function MatchModal({
                       </div>
                     </div>
 
+                    {/* Red Side */}
                     <div className="p-3 rounded-xl bg-slate-950 border border-rose-500/30 space-y-2">
-                      <p className="text-xs font-bold text-rose-300">相手 ({enemyClub.shortName})</p>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-rose-300">
+                          RED: {awayClub.shortName} {!playerIsHome ? '(あなた)' : '(相手)'}
+                        </span>
+                        <div className="flex gap-1">
+                          {redBans.map((bid, i) => (
+                            <span
+                              key={i}
+                              className="px-1.5 py-0.5 rounded text-[10px] bg-slate-900 border border-rose-500/30 text-rose-300 font-mono"
+                            >
+                              {bid ? `✕${CHAMPION_MAP[bid]?.name}` : `B${i + 1}`}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
                       <div className="grid grid-cols-5 gap-1.5">
                         {ROLES.map((r) => {
-                          const cid = enemyPicks[r];
+                          const cid = redPicks[r];
                           const champ = cid ? CHAMPION_MAP[cid] : null;
+                          const isSelectable = !playerIsHome && currentStep?.type === 'PICK' && !cid;
                           return (
-                            <div key={r} className="p-2 rounded border border-slate-800 bg-slate-900 text-[11px]">
+                            <button
+                              key={r}
+                              type="button"
+                              disabled={!isSelectable}
+                              onClick={() => {
+                                setActivePickRole(r);
+                                setLaneFilter(r);
+                              }}
+                              className={`p-2 rounded border text-left text-[11px] ${
+                                !playerIsHome && currentStep?.type === 'PICK' && activePickRole === r
+                                  ? 'border-amber-400 bg-amber-500/15 cursor-pointer'
+                                  : isSelectable
+                                  ? 'border-slate-700 bg-slate-900 hover:border-slate-500 cursor-pointer'
+                                  : 'border-slate-800 bg-slate-900/70'
+                              }`}
+                            >
                               <div className="font-mono font-bold text-rose-300">{r}</div>
                               <div className="truncate text-white mt-0.5">{champ ? champ.name : '---'}</div>
-                            </div>
+                            </button>
                           );
                         })}
                       </div>
                     </div>
                   </div>
 
-                  {phase === 'BAN' ? (
-                    <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-bold text-rose-300">BAN選択 ({playerBans.length}/5):</span>
-                        {playerBans.map((bid) => (
-                          <button
-                            key={bid}
-                            type="button"
-                            onClick={() => handleToggleBan(bid)}
-                            className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 text-xs cursor-pointer"
-                          >
-                            ✕ {CHAMPION_MAP[bid]?.name}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleConfirmBans}
-                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
-                      >
-                        BAN確定して交互PICKへ →
-                      </button>
+                  {/* レーンフィルター & ソートバー */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+                    <div className="flex flex-wrap gap-1.5">
+                      {(['ALL', 'TOP', 'JG', 'MID', 'ADC', 'SUP'] as const).map((lf) => (
+                        <button
+                          key={lf}
+                          type="button"
+                          onClick={() => setLaneFilter(lf)}
+                          className={`px-2.5 py-1 rounded text-xs font-mono font-bold cursor-pointer ${
+                            laneFilter === lf
+                              ? 'bg-amber-500 text-slate-950'
+                              : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-600'
+                          }`}
+                        >
+                          {lf}
+                        </button>
+                      ))}
                     </div>
-                  ) : (
-                    <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="text-amber-300 font-bold">
-                        {allManualPicked
-                          ? '✅ 両チーム全ピック完了！試合を開始できます'
-                          : `現在 ${activePickRole} ロールのピックを選択してください (${PICK_SEQUENCE[pickStepIndex]?.label ?? ''})`}
-                      </span>
-                      <span className="text-slate-400">
-                        相手BAN: {enemyBans.map((id) => CHAMPION_MAP[id]?.name).join(', ')}
-                      </span>
-                    </div>
-                  )}
 
-                  {/* チャンピオン選択グリッド */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-60 overflow-y-auto pr-1">
-                    {roleCandidates.map((c) => {
-                      const isDisabled = unavailableSet.has(c.id);
-                      const isBannedByMe = playerBans.includes(c.id);
-                      const mastery = phase === 'PICK' ? playerRoster[activePickRole].masteries[c.id]?.rank : undefined;
-                      const enemyPickId = phase === 'PICK' ? enemyPicks[activePickRole] : undefined;
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="text-slate-400">並び替え:</span>
+                      <select
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                        className="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-slate-200 font-semibold"
+                      >
+                        <option value="TIER">メタTier順 (S→D)</option>
+                        <option value="MASTERY">選手熟練度順</option>
+                        <option value="SPIKE">パワースパイク順</option>
+                        <option value="ARCHETYPE">アーキタイプ順</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* チャンピオン選択グリッド（色付き四角タグ付き） */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-64 overflow-y-auto pr-1">
+                    {displayedChampions.map((c) => {
+                      const isUnavailable = unavailableSet.has(c.id);
+                      const isPlayerTurn = currentStep?.side === playerSide;
+                      const cannotPickRole =
+                        currentStep?.type === 'PICK' && !c.roles.includes(activePickRole);
+                      const disabled = !isPlayerTurn || isUnavailable || cannotPickRole;
+
+                      const metaTier: MetaTier = currentPatch?.tiers?.[c.id] ?? 'B';
+                      const spikeBadge = getSpikeBadge(c.spike);
+                      const mastery = playerRoster[activePickRole]?.masteries[c.id]?.rank;
+                      const enemyPickId = enemyPicks[activePickRole];
                       const isCounterAdv = enemyPickId && c.advantageAgainstId === enemyPickId;
                       const isCounterDis = enemyPickId && c.disadvantageAgainstId === enemyPickId;
-                      const isMetaBuff = currentPatch?.buffedChampionIds.includes(c.id);
-                      const isMetaNerf = currentPatch?.nerfedChampionIds.includes(c.id);
 
                       return (
                         <button
                           key={c.id}
                           type="button"
-                          disabled={phase === 'PICK' ? isDisabled || Boolean(playerPicks[activePickRole]) : isDisabled && !isBannedByMe}
-                          onClick={() => (phase === 'BAN' ? handleToggleBan(c.id) : handleSelectPick(c.id))}
-                          className={`p-2 rounded-lg border text-left transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                            isBannedByMe
-                              ? 'bg-rose-950/60 border-rose-500'
-                              : isCounterAdv
+                          disabled={disabled}
+                          onClick={() => handlePlayerAction(c.id)}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+                            isCounterAdv
                               ? 'bg-emerald-950/40 border-emerald-500/70'
                               : isCounterDis
                               ? 'bg-rose-950/30 border-rose-500/50'
@@ -539,23 +781,40 @@ export default function MatchModal({
                           }`}
                         >
                           <div className="flex items-center justify-between gap-1">
-                            <span className="font-bold text-xs text-white truncate">
-                              {isMetaBuff && '🔥'}
-                              {isMetaNerf && '❄️'}
-                              {c.name}
-                            </span>
+                            <span className="font-bold text-xs text-white truncate">{c.name}</span>
                             {mastery && (
-                              <span className="text-[10px] px-1 rounded bg-amber-500/20 text-amber-300 font-bold">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold shrink-0">
                                 {mastery === 'GOD' ? '神域' : mastery === 'DOUBLE_O' ? '◎' : mastery === 'SINGLE_O' ? '○' : '×'}
                               </span>
                             )}
                           </div>
-                          <p className="text-[10px] text-slate-400 mt-0.5">
-                            {c.archetype} / {c.spike}
-                            {isMetaBuff && ' 🔥META'}
-                            {isMetaNerf && ' ❄️NERF'}
-                            {isCounterAdv && ' 🟢有利'}
-                            {isCounterDis && ' 🔴不利'}
+
+                          {/* 色付き四角タグ群 (Tier / Roles / Spike) */}
+                          <div className="flex flex-wrap gap-1 mt-1.5">
+                            <span
+                              className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded border ${getTierBadgeStyle(metaTier)}`}
+                            >
+                              {metaTier}
+                            </span>
+                            {c.roles.map((r) => (
+                              <span
+                                key={r}
+                                className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded border ${getRoleBadgeStyle(r)}`}
+                              >
+                                {r}
+                              </span>
+                            ))}
+                            <span
+                              className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded border ${spikeBadge.cls}`}
+                            >
+                              {spikeBadge.label}
+                            </span>
+                          </div>
+
+                          <p className="text-[10px] text-slate-400 mt-1 truncate">
+                            {c.archetype}
+                            {isCounterAdv && ' • 🟢有利'}
+                            {isCounterDis && ' • 🔴不利'}
                           </p>
                         </button>
                       );
@@ -567,12 +826,12 @@ export default function MatchModal({
               <div className="flex justify-end pt-2">
                 <button
                   type="button"
-                  disabled={draftMode === 'MANUAL' && !allManualPicked}
+                  disabled={draftMode === 'MANUAL' && !draftComplete}
                   onClick={handleRunGame}
                   className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-sm cursor-pointer"
                 >
-                  {draftMode === 'MANUAL' && !allManualPicked
-                    ? '全5ロールのピックを完了してください'
+                  {draftMode === 'MANUAL' && !draftComplete
+                    ? 'BAN / PICK を完了してください'
                     : `Game ${gameNumber} 試合開始！`}
                 </button>
               </div>

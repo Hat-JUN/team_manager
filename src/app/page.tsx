@@ -474,22 +474,24 @@ export default function Home() {
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-300 line-clamp-2">
-                      🔥 META(+12):{' '}
+                      <span className="px-1 py-0.5 rounded bg-amber-500 text-slate-950 font-bold text-[10px] mr-1">
+                        S (+16)
+                      </span>
                       {gameState.currentPatch.buffedChampionIds
                         .slice(0, 6)
                         .map((id) => CHAMPION_MAP[id]?.name)
                         .filter(Boolean)
                         .join(', ')}
-                      …
                     </p>
                     <p className="text-[11px] text-slate-400 line-clamp-1">
-                      ❄️ NERF(-10):{' '}
+                      <span className="px-1 py-0.5 rounded bg-rose-500/25 text-rose-300 font-bold text-[10px] mr-1">
+                        D (-16)
+                      </span>
                       {gameState.currentPatch.nerfedChampionIds
-                        .slice(0, 4)
+                        .slice(-4)
                         .map((id) => CHAMPION_MAP[id]?.name)
                         .filter(Boolean)
                         .join(', ')}
-                      …
                     </p>
                   </div>
                 )}

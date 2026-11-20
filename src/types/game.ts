@@ -318,12 +318,15 @@ export interface SingleGameResult {
   redPicks: Record<Role, string>;
 }
 
+export type MetaTier = 'S' | 'A' | 'B' | 'C' | 'D';
+
 export interface PatchMeta {
   version: string;
   label: string;
   favoredArchetype: Archetype;
-  buffedChampionIds: string[]; // META (+12)
-  nerfedChampionIds: string[]; // NERF (-10)
+  tiers: Record<string, MetaTier>;
+  buffedChampionIds: string[]; // S/A
+  nerfedChampionIds: string[]; // C/D
 }
 
 export interface TournamentRecord {

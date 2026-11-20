@@ -135,10 +135,18 @@ export function evaluateDraftModifiers(
   };
 }
 
+export const META_TIER_BONUS: Record<'S' | 'A' | 'B' | 'C' | 'D', number> = {
+  S: 16,
+  A: 7,
+  B: 0,
+  C: -7,
+  D: -16,
+};
+
 /**
  * AIドラフト用のチャンピオン評価スコア算出
  */
-function scoreChampionForAI(
+export function scoreChampionForAI(
   champ: Champion,
   role: Role,
   player: Player,
@@ -149,11 +157,14 @@ function scoreChampionForAI(
 ): number {
   let score = 50;
 
-  // 0. パッチメタ補正
-  if (patch) {
+  // 0. パッチメタ補正 (S:+16 / A:+7 / B:0 / C:-7 / D:-16)
+  if (patch?.tiers) {
+    const tier = patch.tiers[champ.id] ?? 'B';
+    score += META_TIER_BONUS[tier] * 1.6;
+    if (champ.archetype === patch.favoredArchetype) score += 8;
+  } else if (patch) {
     if (patch.buffedChampionIds.includes(champ.id)) score += 22;
     if (patch.nerfedChampionIds.includes(champ.id)) score -= 18;
-    if (champ.archetype === patch.favoredArchetype) score += 8;
   }
 
   // 1. 熟練度
@@ -264,7 +275,15 @@ export function runAutoDraft(params: {
         if (prio > 0) targets.push({ id: cid, priority: prio + Math.random() * 10 });
       }
     }
-    if (currentPatch) {
+    if (currentPatch?.tiers) {
+      for (const c of CHAMPIONS) {
+        if (!unavailable.has(c.id)) {
+          const tier = currentPatch.tiers[c.id] ?? 'B';
+          if (tier === 'S') targets.push({ id: c.id, priority: 80 + Math.random() * 15 });
+          else if (tier === 'A') targets.push({ id: c.id, priority: 40 + Math.random() * 12 });
+        }
+      }
+    } else if (currentPatch) {
       for (const cid of currentPatch.buffedChampionIds) {
         if (!unavailable.has(cid)) {
           targets.push({ id: cid, priority: 45 + Math.random() * 15 });
