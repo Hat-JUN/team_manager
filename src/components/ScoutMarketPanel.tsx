@@ -11,8 +11,13 @@ interface ScoutMarketPanelProps {
   freeAgentIds: string[];
   scoutPoolIds: string[];
   onScoutPlayer: (playerId: string) => void;
-  onSignPlayer: (playerId: string, replaceStarterRole?: Role) => void;
-  onPoachPlayer: (playerId: string, offerSalary: number, replaceStarterRole?: Role) => void;
+  onSignPlayer: (playerId: string, replaceStarterRole?: Role, contractYears?: number) => void;
+  onPoachPlayer: (
+    playerId: string,
+    offerSalary: number,
+    replaceStarterRole?: Role,
+    contractYears?: number
+  ) => void;
 }
 
 export default function ScoutMarketPanel({
@@ -28,6 +33,7 @@ export default function ScoutMarketPanel({
   const [tab, setTab] = useState<'SCOUT' | 'FA' | 'POACH'>('SCOUT');
   const [poachRegion, setPoachRegion] = useState<RegionId>(club.regionId);
   const [poachRole, setPoachRole] = useState<Role | 'ALL'>('ALL');
+  const [contractYears, setContractYears] = useState<number>(2);
 
   const maxScoutSlots = 2 + Math.floor((club.facilities.SCOUT_NETWORK - 1) * (10 / 7));
   const overseasUnlocked = club.facilities.SCOUT_NETWORK >= 4;
@@ -103,17 +109,17 @@ export default function ScoutMarketPanel({
             <>
               <button
                 type="button"
-                onClick={() => onSignPlayer(p.id, p.primaryRole)}
+                onClick={() => onSignPlayer(p.id, p.primaryRole, contractYears)}
                 className="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold cursor-pointer"
               >
-                スタメン契約 ({signingCost.toLocaleString()} Cr)
+                スタメン{contractYears}年契約 ({signingCost.toLocaleString()} Cr)
               </button>
               <button
                 type="button"
-                onClick={() => onSignPlayer(p.id, undefined)}
+                onClick={() => onSignPlayer(p.id, undefined, contractYears)}
                 className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium cursor-pointer"
               >
-                控え加入
+                控え加入({contractYears}年)
               </button>
             </>
           )}
@@ -160,10 +166,24 @@ export default function ScoutMarketPanel({
             他クラブ引き抜き移籍
           </button>
         </div>
-        <span className="text-xs text-slate-400">
-          スカウトネットワーク Lv.{club.facilities.SCOUT_NETWORK}（発掘枠: {maxScoutSlots}名 / 海外:{' '}
-          {overseasUnlocked ? '解禁済' : 'Lv.4〜'}）
-        </span>
+        <div className="flex items-center gap-3 text-xs text-slate-400">
+          <label className="flex items-center gap-1.5 text-slate-200">
+            <span>契約年数:</span>
+            <select
+              value={contractYears}
+              onChange={(e) => setContractYears(Number(e.target.value))}
+              className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-amber-300 font-bold"
+            >
+              <option value={1}>1年</option>
+              <option value={2}>2年</option>
+              <option value={3}>3年</option>
+            </select>
+          </label>
+          <span>
+            スカウトネットワーク Lv.{club.facilities.SCOUT_NETWORK}（発掘枠: {maxScoutSlots}名 / 海外:{' '}
+            {overseasUnlocked ? '解禁済' : 'Lv.4〜'}）
+          </span>
+        </div>
       </div>
 
       {tab === 'POACH' && (
@@ -242,10 +262,10 @@ export default function ScoutMarketPanel({
                   </div>
                   <button
                     type="button"
-                    onClick={() => onPoachPlayer(p.id, offerSalary, p.primaryRole)}
+                    onClick={() => onPoachPlayer(p.id, offerSalary, p.primaryRole, contractYears)}
                     className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shrink-0 cursor-pointer"
                   >
-                    引き抜きオファー (年俸 {offerSalary.toLocaleString()} Cr)
+                    引き抜きオファー ({contractYears}年 / 年俸 {offerSalary.toLocaleString()} Cr)
                   </button>
                 </div>
               );

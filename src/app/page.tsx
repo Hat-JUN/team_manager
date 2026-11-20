@@ -189,17 +189,28 @@ export default function Home() {
     updateAndSave(res.nextState, res.message);
   };
 
-  const handleSignPlayer = (playerId: string, replaceRole?: Role) => {
-    const res = signPlayerToClub(gameState, playerId, 2, replaceRole);
+  const handleSignPlayer = (
+    playerId: string,
+    replaceRole?: Role,
+    contractYears: number = 2
+  ) => {
+    const res = signPlayerToClub(gameState, playerId, contractYears, replaceRole);
     updateAndSave(res.nextState, res.message);
   };
 
   const handlePoachPlayer = (
     playerId: string,
     offerSalary: number,
-    replaceRole?: Role
+    replaceRole?: Role,
+    contractYears: number = 2
   ) => {
-    const res = poachPlayerFromClub(gameState, playerId, offerSalary, replaceRole);
+    const res = poachPlayerFromClub(
+      gameState,
+      playerId,
+      offerSalary,
+      replaceRole,
+      contractYears
+    );
     updateAndSave(res.nextState, res.message);
   };
 

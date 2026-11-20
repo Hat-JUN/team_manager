@@ -11,12 +11,14 @@ import {
   ClubTier,
   FacilityLevels,
   GameState,
+  LeagueFormatType,
   Player,
   PlayerBaseStats,
   PotentialRank,
   RegionId,
   Role,
   ScheduledMatch,
+  SeriesFormat,
   StaffMember,
   StaffRole,
 } from '@/types/game';
@@ -267,8 +269,42 @@ function getTierOvrRange(tier: ClubTier, prestige: number, isMajor: boolean): [n
   return [625, 715];
 }
 
+function createRoundRobinPairs(clubs: Club[], rounds: number): [Club, Club][] {
+  const pairs: [Club, Club][] = [];
+  for (let r = 0; r < rounds; r++) {
+    for (let i = 0; i < clubs.length; i++) {
+      for (let j = i + 1; j < clubs.length; j++) {
+        if (r % 2 === 0) pairs.push([clubs[i], clubs[j]]);
+        else pairs.push([clubs[j], clubs[i]]);
+      }
+    }
+  }
+  return pairs;
+}
+
+function mapPairsToWeeks(
+  pairs: [Club, Club][],
+  weekStart: number,
+  weekEnd: number,
+  competitionName: string,
+  isHardFearless: boolean,
+  format: SeriesFormat
+): ScheduledMatch[] {
+  const totalWeeks = Math.max(1, weekEnd - weekStart + 1);
+  return pairs.map(([home, away], idx) => ({
+    id: nextId('mat'),
+    week: weekStart + (idx % totalWeeks),
+    competitionName,
+    homeClubId: home.id,
+    awayClubId: away.id,
+    format,
+    isHardFearless,
+    isCompleted: false,
+  }));
+}
+
 /**
- * 第6週〜第12週 Split 1 のスケジュールを生成 (プレイヤーの所属リーグ + 同地域Tier1/2)
+ * リージョン固有フォーマットに応じたスプリット日程を生成する
  */
 export function generateSplitMatchesForLeague(
   clubs: Club[],
@@ -276,36 +312,89 @@ export function generateSplitMatchesForLeague(
   weekEnd: number,
   competitionName: string,
   isHardFearless: boolean,
-  format: 'Bo1' | 'Bo3'
+  formatOrType: 'Bo1' | 'Bo3' | LeagueFormatType = 'Bo3'
 ): ScheduledMatch[] {
-  const matches: ScheduledMatch[] = [];
   const n = clubs.length;
-  if (n < 2) return matches;
+  if (n < 2) return [];
 
-  // 総当たりペア生成 (1巡)
-  const pairs: [Club, Club][] = [];
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      pairs.push([clubs[i], clubs[j]]);
-    }
+  if (formatOrType === 'Bo1' || formatOrType === 'Bo3') {
+    const pairs = createRoundRobinPairs(clubs, 1);
+    return mapPairsToWeeks(pairs, weekStart, weekEnd, competitionName, isHardFearless, formatOrType);
   }
 
-  const totalWeeks = weekEnd - weekStart + 1;
-  pairs.forEach(([home, away], idx) => {
-    const week = weekStart + (idx % totalWeeks);
-    matches.push({
-      id: nextId('mat'),
-      week,
-      competitionName,
-      homeClubId: home.id,
-      awayClubId: away.id,
-      format,
-      isHardFearless,
-      isCompleted: false,
-    });
-  });
+  const mid = Math.ceil(n / 2);
+  const groupA = clubs.slice(0, mid);
+  const groupB = clubs.slice(mid);
 
-  return matches;
+  switch (formatOrType) {
+    case 'BO1_SINGLE_RR':
+      return mapPairsToWeeks(createRoundRobinPairs(clubs, 1), weekStart, weekEnd, competitionName, isHardFearless, 'Bo1');
+    case 'BO1_DOUBLE_RR':
+      return mapPairsToWeeks(createRoundRobinPairs(clubs, 2), weekStart, weekEnd, competitionName, isHardFearless, 'Bo1');
+    case 'BO1_TRIPLE_RR':
+      return mapPairsToWeeks(createRoundRobinPairs(clubs, 3), weekStart, weekEnd, competitionName, isHardFearless, 'Bo1');
+    case 'BO3_SINGLE_RR':
+      return mapPairsToWeeks(createRoundRobinPairs(clubs, 1), weekStart, weekEnd, competitionName, isHardFearless, 'Bo3');
+    case 'BO3_DOUBLE_RR':
+      return mapPairsToWeeks(createRoundRobinPairs(clubs, 2), weekStart, weekEnd, competitionName, isHardFearless, 'Bo3');
+    case 'BO3_TRIPLE_RR':
+      return mapPairsToWeeks(createRoundRobinPairs(clubs, 3), weekStart, weekEnd, competitionName, isHardFearless, 'Bo3');
+
+    case 'BO3_2GROUP_SINGLE_RR': {
+      const pA = createRoundRobinPairs(groupA, 1);
+      const pB = createRoundRobinPairs(groupB, 1);
+      return [
+        ...mapPairsToWeeks(pA, weekStart, weekEnd, `${competitionName} [Group A]`, isHardFearless, 'Bo3'),
+        ...mapPairsToWeeks(pB, weekStart, weekEnd, `${competitionName} [Group B]`, isHardFearless, 'Bo3'),
+      ];
+    }
+
+    case 'BO3_2STAGE_UPPER_LOWER': {
+      // Stage 1: 前半週で2グループ総当たり（後半週は上位/下位再編）
+      const stage1End = weekStart + Math.floor((weekEnd - weekStart) / 2);
+      const pA = createRoundRobinPairs(groupA, 1);
+      const pB = createRoundRobinPairs(groupB, 1);
+      return [
+        ...mapPairsToWeeks(pA, weekStart, stage1End, `${competitionName} [Stage 1-A]`, isHardFearless, 'Bo3'),
+        ...mapPairsToWeeks(pB, weekStart, stage1End, `${competitionName} [Stage 1-B]`, isHardFearless, 'Bo3'),
+      ];
+    }
+
+    case 'BO3_2DIV_INTERLEAGUE': {
+      // North/South 2地区制: 同地区2回 + 他地区1回
+      const divPairs: [Club, Club][] = [
+        ...createRoundRobinPairs(groupA, 2),
+        ...createRoundRobinPairs(groupB, 2),
+      ];
+      const interPairs: [Club, Club][] = [];
+      for (const a of groupA) {
+        for (const b of groupB) interPairs.push([a, b]);
+      }
+      return [
+        ...mapPairsToWeeks(divPairs, weekStart, weekEnd, `${competitionName} [地区内]`, isHardFearless, 'Bo3'),
+        ...mapPairsToWeeks(interPairs, weekStart, weekEnd, `${competitionName} [交流戦]`, isHardFearless, 'Bo3'),
+      ];
+    }
+
+    case 'BO3_GSL': {
+      // 4チーム×2グループ GSL風
+      const pA = createRoundRobinPairs(groupA, 1);
+      const pB = createRoundRobinPairs(groupB, 1);
+      return [
+        ...mapPairsToWeeks(pA, weekStart, weekEnd, `${competitionName} [GSL Group A]`, isHardFearless, 'Bo3'),
+        ...mapPairsToWeeks(pB, weekStart, weekEnd, `${competitionName} [GSL Group B]`, isHardFearless, 'Bo3'),
+      ];
+    }
+
+    case 'BO3_SWISS': {
+      // スイスステージ第1節（以降は成績に応じて毎週マッチング）
+      const round1: [Club, Club][] = [];
+      for (let i = 0; i < Math.floor(n / 2); i++) {
+        round1.push([clubs[i * 2], clubs[i * 2 + 1]]);
+      }
+      return mapPairsToWeeks(round1, weekStart, weekStart, `${competitionName} [Swiss R1]`, isHardFearless, 'Bo3');
+    }
+  }
 }
 
 export interface NewGameConfig {
@@ -586,14 +675,14 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
     availableStaffIds.push(s.id);
   }
 
-  // 5. Split 1 スケジュール生成 (第6週〜第12週)
+  // 5. Split 1 スケジュール生成 (第6週〜第10週レギュラー + 第11〜12週プレイオフ)
   const schedule = generateSplitMatchesForLeague(
     tier3ClubsForSchedule,
     6,
-    12,
+    10,
     `${playerRegion.name} Open League - Split 1`,
     playerRegion.isAlwaysHardFearless,
-    'Bo3'
+    playerRegion.splitFormats.split1
   );
 
   return {

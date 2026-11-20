@@ -116,6 +116,74 @@ export function processSeasonTransitions(
     );
 
   // ========================================================================
+  // リージョン固有：ASL Stage 2 上下グループ再編 (W21->W22 Split2 / W35->W36 Split3)
+  // ========================================================================
+  const currentFormat =
+    completedWeek <= 12
+      ? region.splitFormats.split1
+      : completedWeek <= 28
+      ? region.splitFormats.split2
+      : region.splitFormats.split3;
+
+  if (currentFormat === 'BO3_2STAGE_UPPER_LOWER' && (completedWeek === 21 || completedWeek === 35)) {
+    const splitNum = completedWeek === 21 ? 2 : 3;
+    const endW = completedWeek === 21 ? 25 : 38;
+    const sorted = getSortedClubs(sameTierClubs());
+    const upperCut = Math.max(2, Math.ceil(sorted.length * 0.57));
+    const upperGroup = sorted.slice(0, upperCut);
+    const lowerGroup = sorted.slice(upperCut);
+    const upperMatches = generateSplitMatchesForLeague(
+      upperGroup,
+      completedWeek + 1,
+      endW,
+      `${region.name} Split ${splitNum} [登竜門グループ]`,
+      region.isAlwaysHardFearless,
+      'BO3_SINGLE_RR'
+    );
+    const lowerMatches = generateSplitMatchesForLeague(
+      lowerGroup,
+      completedWeek + 1,
+      endW,
+      `${region.name} Split ${splitNum} [涅槃グループ]`,
+      region.isAlwaysHardFearless,
+      'BO3_SINGLE_RR'
+    );
+    nextSchedule = [...nextSchedule, ...upperMatches, ...lowerMatches];
+    logs.unshift({
+      week: completedWeek + 1,
+      year: state.year,
+      message: `🔀 ${region.name} Stage 2 再編！上位「登竜門グループ」・下位「涅槃グループ」の戦いが始まります。`,
+      type: 'INFO',
+    });
+  }
+
+  // ========================================================================
+  // リージョン固有：SBL スイスステージ次節マッチング (3勝突破 / 3敗脱落)
+  // ========================================================================
+  if (
+    currentFormat === 'BO3_SWISS' &&
+    ((completedWeek >= 6 && completedWeek <= 9) ||
+      (completedWeek >= 17 && completedWeek <= 20) ||
+      (completedWeek >= 33 && completedWeek <= 36))
+  ) {
+    const active = getSortedClubs(sameTierClubs()).filter(
+      (c) => c.splitWins < 3 && c.splitLosses < 3
+    );
+    for (let i = 0; i + 1 < active.length; i += 2) {
+      nextSchedule.push(
+        makeMatch(
+          completedWeek + 1,
+          `${region.name} スイスステージ次節`,
+          active[i].id,
+          active[i + 1].id,
+          'Bo3',
+          region.isAlwaysHardFearless
+        )
+      );
+    }
+  }
+
+  // ========================================================================
   // 国内プレイオフ Bo5 生成 (W10->W11 Split1 PO / W25->W26 Split2 PO / W38->W39 Split3 PO)
   // ========================================================================
   if (completedWeek === 10 || completedWeek === 25 || completedWeek === 38) {
@@ -191,10 +259,10 @@ export function processSeasonTransitions(
     const matches = generateSplitMatchesForLeague(
       sameTierClubs(),
       17,
-      27,
+      25,
       `${region.name} Tier ${pClub.tier} - Split 2`,
       region.isAlwaysHardFearless,
-      'Bo3'
+      region.splitFormats.split2
     );
     nextSchedule = [...nextSchedule, ...matches];
     logs.unshift({
@@ -260,10 +328,10 @@ export function processSeasonTransitions(
     const matches = generateSplitMatchesForLeague(
       sameTierClubs(),
       33,
-      40,
+      38,
       `${region.name} Tier ${pClub.tier} - Split 3`,
       region.isAlwaysHardFearless,
-      'Bo3'
+      region.splitFormats.split3
     );
     nextSchedule = [...nextSchedule, ...matches];
     logs.unshift({

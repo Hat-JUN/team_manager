@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { CHAMPION_MAP, getChampionsForRole } from '@/data/champions';
 import { Club, Player, Role, StaffMember } from '@/types/game';
 
@@ -58,6 +58,7 @@ export default function RosterPanel({
   onRenewContract,
   onTeachTrait,
 }: RosterPanelProps) {
+  const [renewYears, setRenewYears] = useState<number>(2);
   const teachCoaches = club.staffIds
     .map((id) => staffMap[id])
     .filter((s): s is StaffMember => Boolean(s && s.teachableTrait));
@@ -157,14 +158,25 @@ export default function RosterPanel({
                 現役引き留め
               </button>
             )}
-            {p.contractYearsLeft <= 0 && onRenewContract && (
-              <button
-                type="button"
-                onClick={() => onRenewContract(p.id, 2)}
-                className="px-2.5 py-1 rounded-lg text-xs font-medium bg-teal-600 hover:bg-teal-500 text-white cursor-pointer"
-              >
-                契約更新(2年)
-              </button>
+            {p.contractYearsLeft <= 1 && onRenewContract && (
+              <div className="inline-flex items-center gap-1">
+                <select
+                  value={renewYears}
+                  onChange={(e) => setRenewYears(Number(e.target.value))}
+                  className="px-1.5 py-1 rounded text-xs bg-slate-950 border border-teal-500/50 text-teal-200"
+                >
+                  <option value={1}>1年</option>
+                  <option value={2}>2年</option>
+                  <option value={3}>3年</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => onRenewContract(p.id, renewYears)}
+                  className="px-2.5 py-1 rounded-lg text-xs font-medium bg-teal-600 hover:bg-teal-500 text-white cursor-pointer"
+                >
+                  契約更新
+                </button>
+              </div>
             )}
             {teachCoaches.length > 0 && onTeachTrait && (
               <button

@@ -853,10 +853,10 @@ export function advanceWeek(state: GameState): GameState {
       finalSchedule = generateSplitMatchesForLeague(
         sameTierClubs,
         6,
-        12,
+        10,
         `${region.name} Tier ${pClub.tier} - Split 1`,
         region.isAlwaysHardFearless,
-        'Bo3'
+        region.splitFormats.split1
       );
 
       logs.unshift({
@@ -919,7 +919,8 @@ export function poachPlayerFromClub(
   state: GameState,
   playerId: string,
   offerSalary: number,
-  replaceStarterRole?: Role
+  replaceStarterRole?: Role,
+  contractYears: number = 2
 ): { nextState: GameState; message: string; success: boolean } {
   const myClub = state.clubs[state.playerClubId];
   const target = state.players[playerId];
@@ -1023,10 +1024,10 @@ export function poachPlayerFromClub(
     ...target,
     clubId: myClub.id,
     salaryPerYear: offerSalary,
-    contractYearsLeft: 2,
+    contractYearsLeft: contractYears,
     joinedAge: target.age,
     yearsAtClub: 0,
-    importPenaltyWeeks: isImport ? 10 : 0,
+    importPenaltyWeeks: isImport ? (myClub.staffIds.some((id) => state.staff[id]?.role === 'PR_INTERPRETER') ? 5 : 10) : 0,
     isScouted: true,
   };
 
