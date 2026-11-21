@@ -1,11 +1,10 @@
 import { getChampionsForRole } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
 import { simulateSeries } from '@/engine/matchEngine';
-import { processSeasonTransitions } from '@/engine/tournamentEngine';
+import { advancePhaseOrSubstep } from '@/engine/tournamentEngine';
 import {
   calcOverall,
   generatePlayer,
-  generateSplitMatchesForLeague,
   generateStaffCandidate,
 } from '@/engine/worldGenerator';
 import {
@@ -532,10 +531,10 @@ export function hireStaffMember(
 /**
  * スポンサー契約オファー生成（3タイプ）
  */
-export function generateSponsorOffers(club: Club, currentWeek: number): SponsorContract[] {
+export function generateSponsorOffers(club: Club, currentTurn: number): SponsorContract[] {
   const tierMult = club.tier === 1 ? 4 : club.tier === 2 ? 2 : 1;
   const popBonus = Math.round(club.fanPopularity * 15);
-  const expires = Math.min(52, currentWeek + 12);
+  const expires = currentTurn + 12;
 
   const offers: SponsorContract[] = [
     {
@@ -589,7 +588,7 @@ export function acceptSponsorOffer(
     return state;
   }
   const currentOffers =
-    state.availableSponsorOffers ?? generateSponsorOffers(club, state.currentWeek);
+    state.availableSponsorOffers ?? generateSponsorOffers(club, state.totalTurns ?? state.currentWeek);
   const nextOffers = currentOffers.filter((o) => o.id !== offer.id);
 
   const nextClub: Club = {
@@ -682,32 +681,11 @@ export function advanceWeek(state: GameState): GameState {
     }
   }
 
-  // 2. プレイヤークラブの週次財務・コンディション・スポンサー精算
+  // 2. プレイヤークラブのコンディション・広報・スポンサー精算（給与/分配金はSplit終了時に案B一括精算）
   const pClub = { ...nextClubs[state.playerClubId] };
   const rosterIds = [...ROLES.map((r) => pClub.starterIds[r]), ...pClub.subIds];
 
-  // 週次分配金 + ファン収益
-  const leagueDist = pClub.tier === 1 ? 1350 : pClub.tier === 2 ? 300 : 0;
-  const goldTraitCount = rosterIds.reduce(
-    (sum, id) => sum + (nextPlayers[id]?.traits.goldTraits.length ?? 0),
-    0
-  );
-  const mediaMult = 1 + (pClub.facilities.MEDIA_STUDIO - 1) * (1.0 / 7);
-  const fanIncome = Math.round((pClub.fanPopularity * 1.5 + goldTraitCount * 50) * mediaMult);
-
-  // 週次年俸引き落とし (52週分割 / 生え抜きは20%割引)
-  const playerSalaryWeek = rosterIds.reduce((sum, id) => {
-    const p = nextPlayers[id];
-    if (!p) return sum;
-    const mult = p.isFranchisePlayer ? 0.8 : 1.0;
-    return sum + Math.round((p.salaryPerYear * mult) / 52);
-  }, 0);
-  const staffSalaryWeek = pClub.staffIds.reduce(
-    (sum, id) => sum + Math.round((state.staff[id]?.salaryPerYear ?? 0) / 52),
-    0
-  );
-
-  // 通訳・広報マネージャーによる週次人気UP & 炎上体質イベント
+  // 通訳・広報マネージャーによる人気UP & 炎上体質イベント
   const hasPrInterpreter = pClub.staffIds.some((id) => state.staff[id]?.role === 'PR_INTERPRETER');
   if (hasPrInterpreter) {
     pClub.fanPopularity = Math.min(999, pClub.fanPopularity + 2);
@@ -727,9 +705,6 @@ export function advanceWeek(state: GameState): GameState {
     }
   }
 
-  const netIncome = leagueDist + fanIncome - playerSalaryWeek - staffSalaryWeek;
-  pClub.funds += netIncome;
-
   // 医療ケア室による疲労軽減 & 体調更新
   const medFactor = 1 - (pClub.facilities.MEDICAL_CARE - 1) * (0.6 / 7);
   for (const pid of rosterIds) {
@@ -745,6 +720,7 @@ export function advanceWeek(state: GameState): GameState {
   }
 
   // スポンサー期限・成績連動判定
+  const turnNow = state.totalTurns ?? state.currentWeek;
   const hasPlayoffOrPromo = nextSchedule.some(
     (m) =>
       (m.homeClubId === pClub.id || m.awayClubId === pClub.id) &&
@@ -761,7 +737,7 @@ export function advanceWeek(state: GameState): GameState {
       });
       return { ...sp, isResolved: true };
     }
-    if (!sp.isResolved && state.currentWeek >= sp.expiresWeek) {
+    if (!sp.isResolved && turnNow >= sp.expiresWeek) {
       if (sp.type === 'PR_COOP') {
         const done = sp.completedPrCommands ?? 0;
         const req = sp.requiredPrCommands ?? 1;
@@ -792,121 +768,18 @@ export function advanceWeek(state: GameState): GameState {
 
   nextClubs[pClub.id] = pClub;
 
-  // 3. 週進行または第52週年間決算
-  let nextWeek = state.currentWeek + 1;
-  let nextYear = state.year;
-  let isGameOver = state.isGameOver;
-  let finalSchedule = nextSchedule;
-  let nextTournamentHistory = state.tournamentHistory;
-  let nextPatch = state.currentPatch;
-  let nextBonuses = state.internationalBonuses;
-  let nextActiveIntl = state.activeInternational;
-
-  if (state.currentWeek < 52) {
-    const intermediate: GameState = {
-      ...nextState,
-      clubs: nextClubs,
-      players: nextPlayers,
-      schedule: finalSchedule,
-      newsLog: logs,
-    };
-    const transitioned = processSeasonTransitions(intermediate, state.currentWeek);
-    Object.assign(nextClubs, transitioned.clubs);
-    finalSchedule = transitioned.schedule;
-    nextTournamentHistory = transitioned.tournamentHistory;
-    nextPatch = transitioned.currentPatch;
-    nextBonuses = transitioned.internationalBonuses;
-    nextActiveIntl = transitioned.activeInternational;
-    logs.splice(0, logs.length, ...transitioned.newsLog);
-  } else {
-    // 財務決算：資金0未満で破産ゲームオーバー
-    if (pClub.funds < 0) {
-      isGameOver = true;
-      logs.unshift({
-        week: 52,
-        year: state.year,
-        message: `💀 年間財務決算: 資金がマイナス（${pClub.funds.toLocaleString()} Cr）となりクラブは破産しました…`,
-        type: 'FINANCE',
-      });
-    } else {
-      // 年齢加算・生え抜きチェック・26歳以上引退判定・次年度へ
-      for (const pid of Object.keys(nextPlayers)) {
-        const p = { ...nextPlayers[pid] };
-        p.age += 1;
-        if (p.age >= 27) {
-          p.stats = {
-            ...p.stats,
-            LAN: Math.max(400, p.stats.LAN - 5),
-            MEC: Math.max(400, p.stats.MEC - 5),
-          };
-          p.overall = calcOverall(p.stats);
-        }
-        if (p.age >= 26 && Math.random() < (p.age >= 30 ? 0.45 : 0.15)) {
-          p.retiringThisYear = true;
-          if (p.clubId === pClub.id) {
-            logs.unshift({
-              week: 52,
-              year: state.year,
-              message: `📣 ${p.name} (${p.age}歳) が現役引退の意向を表明しました。ロスター画面からコーチ転身が可能です。`,
-              type: 'INFO',
-            });
-          }
-        }
-        if (p.clubId) {
-          p.yearsAtClub += 1;
-          if (p.joinedAge <= 18 && p.yearsAtClub >= 2) {
-            p.isFranchisePlayer = true;
-          }
-          if (p.contractYearsLeft > 0) p.contractYearsLeft -= 1;
-        }
-        nextPlayers[pid] = p;
-      }
-
-      // 全クラブのシーズン成績・年間サーキットポイント(CP)を新年度用にリセット
-      for (const cid of Object.keys(nextClubs)) {
-        nextClubs[cid] = {
-          ...nextClubs[cid],
-          championshipPoints: 0,
-          splitWins: 0,
-          splitLosses: 0,
-          splitGameDiff: 0,
-        };
-      }
-      nextBonuses = {
-        msiExemptMajorRegions: [],
-        msiExemptMinorRegions: [],
-        worldsExtraMajorRegions: [],
-        worldsExtraMinorRegions: [],
-      };
-      nextActiveIntl = null;
-
-      nextYear += 1;
-      nextWeek = 1;
-
-      const sameTierClubs = Object.values(nextClubs).filter(
-        (c) => c.regionId === pClub.regionId && c.tier === pClub.tier
-      );
-      const region = REGIONS[pClub.regionId];
-      finalSchedule = generateSplitMatchesForLeague(
-        sameTierClubs,
-        6,
-        10,
-        `${region.name} Tier ${pClub.tier} - Split 1`,
-        region.isAlwaysHardFearless,
-        region.splitFormats.split1
-      );
-
-      logs.unshift({
-        week: 1,
-        year: nextYear,
-        message: `🌅 ${nextYear}年シーズン開幕！ストーブリーグ（第1〜5週）が始まりました。`,
-        type: 'INFO',
-      });
-    }
-  }
+  // 3. フェーズ＆ターン進行（Split・国際大会・シーズンファイナル・期末決算）
+  const transitioned = advancePhaseOrSubstep({
+    ...nextState,
+    clubs: nextClubs,
+    players: nextPlayers,
+    schedule: nextSchedule,
+    newsLog: logs,
+  });
 
   // スカウトプール補充
   const nextScoutPool = [...state.scoutPoolIds];
+  const updatedPlayers = { ...transitioned.players };
   while (nextScoutPool.length < 12) {
     const p = generatePlayer({
       role: ROLES[Math.floor(Math.random() * ROLES.length)],
@@ -918,7 +791,7 @@ export function advanceWeek(state: GameState): GameState {
       ageMax: 19,
       isScouted: false,
     });
-    nextPlayers[p.id] = p;
+    updatedPlayers[p.id] = p;
     nextScoutPool.push(p.id);
   }
 
@@ -931,31 +804,20 @@ export function advanceWeek(state: GameState): GameState {
     nextAvailStaff.push(s.id);
   }
 
-  // スポンサーオファーは4週ごと、または未設定時に補充（無限契約防止）
+  const nextTurnNum = transitioned.totalTurns ?? transitioned.currentWeek;
   const nextSponsorOffers =
-    !state.availableSponsorOffers || state.currentWeek % 4 === 0
-      ? generateSponsorOffers(pClub, nextWeek)
+    !state.availableSponsorOffers || nextTurnNum % 4 === 0
+      ? generateSponsorOffers(transitioned.clubs[transitioned.playerClubId], nextTurnNum)
       : state.availableSponsorOffers;
 
   return {
-    ...nextState,
-    year: nextYear,
-    currentWeek: nextWeek,
-    currentPhase: getPhaseForWeek(nextWeek),
-    commandsRemainingThisWeek: 2,
-    clubs: nextClubs,
-    players: nextPlayers,
+    ...transitioned,
+    players: updatedPlayers,
     staff: nextStaff,
     scoutPoolIds: nextScoutPool,
     availableStaffIds: nextAvailStaff,
     availableSponsorOffers: nextSponsorOffers,
-    currentPatch: nextPatch,
-    internationalBonuses: nextBonuses,
-    activeInternational: nextActiveIntl,
-    schedule: finalSchedule,
-    tournamentHistory: nextTournamentHistory,
-    newsLog: logs.slice(0, 60),
-    isGameOver,
+    newsLog: transitioned.newsLog.slice(0, 60),
   };
 }
 

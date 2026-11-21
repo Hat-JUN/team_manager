@@ -711,10 +711,10 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
     availableStaffIds.push(s.id);
   }
 
-  // 5. Split 1 スケジュール生成 (第6週〜第10週レギュラー + 第11〜12週プレイオフ)
+  // 5. Split 1 スケジュール生成 (フェーズ内マッチデー 1〜N として事前生成)
   const schedule = generateSplitMatchesForLeague(
     tier3ClubsForSchedule,
-    6,
+    1,
     10,
     `${playerRegion.name} Open League - Split 1`,
     playerRegion.isAlwaysHardFearless,
@@ -722,9 +722,11 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
   );
 
   return {
-    version: '1.0.0',
+    version: '2.0.0',
     year: 2027,
     currentWeek: 1,
+    phaseMaxTurns: 5,
+    totalTurns: 1,
     currentPhase: 'OFFSEASON',
     commandsRemainingThisWeek: 2,
     playerClubId,

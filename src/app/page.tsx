@@ -149,11 +149,23 @@ export default function Home() {
 
   const playerClub = gameState.clubs[gameState.playerClubId];
   const region = REGIONS[gameState.playerRegionId];
-  const thisWeekMatches = gameState.schedule.filter(
-    (m) =>
-      m.week === gameState.currentWeek &&
-      (m.homeClubId === playerClub.id || m.awayClubId === playerClub.id)
-  );
+  const isNoMatchPhase =
+    gameState.currentPhase === 'OFFSEASON' ||
+    gameState.currentPhase === 'NATIONS_FESTIVAL' ||
+    gameState.currentPhase === 'AWARDS_SETTLEMENT' ||
+    gameState.phaseMaxTurns === 5;
+  const maxCmdsThisTurn = isNoMatchPhase ? 2 : 1;
+  const rawTurnMatches = isNoMatchPhase
+    ? []
+    : gameState.schedule.filter(
+        (m) =>
+          m.week === gameState.currentWeek &&
+          (m.homeClubId === playerClub.id || m.awayClubId === playerClub.id)
+      );
+  const thisWeekMatches =
+    rawTurnMatches.length > 0 && rawTurnMatches[0].format === 'Bo1'
+      ? rawTurnMatches.slice(0, 2)
+      : rawTurnMatches.slice(0, 1);
   const uncompletedPlayerMatches = thisWeekMatches.filter((m) => !m.isCompleted);
 
   const handleCommand = (cmd: WeekdayCommandType) => {
@@ -263,38 +275,6 @@ export default function Home() {
         : m
     );
     const m = gameState.schedule.find((x) => x.id === matchId)!;
-
-    // Worlds W51 ファイナル8 段階進出（準々決勝勝利 -> 準決勝追加 / 準決勝勝利 -> 決勝追加）
-    if (m.week === 51 && winnerClubId === playerClub.id) {
-      const opp =
-        Object.values(gameState.clubs).find(
-          (c) => c.tier === 1 && c.regionId !== playerClub.regionId && c.id !== m.awayClubId
-        ) ?? gameState.clubs[m.awayClubId];
-      if (m.competitionName.includes('準々決勝')) {
-        nextSchedule.push({
-          id: `w51_sf_${Date.now()}`,
-          week: 51,
-          competitionName: 'Worlds STEP4 準決勝 (Bo5)',
-          homeClubId: playerClub.id,
-          awayClubId: opp.id,
-          format: 'Bo5',
-          isHardFearless: true,
-          isCompleted: false,
-        });
-      } else if (m.competitionName.includes('準決勝')) {
-        nextSchedule.push({
-          id: `w51_gf_${Date.now()}`,
-          week: 51,
-          competitionName: 'Worlds STEP4 グランドファイナル (Bo7 / Game7ブラインド)',
-          homeClubId: playerClub.id,
-          awayClubId: opp.id,
-          format: 'Bo7',
-          isHardFearless: true,
-          isBlindPickGame7: true,
-          isCompleted: false,
-        });
-      }
-    }
     const loserId = winnerClubId === m.homeClubId ? m.awayClubId : m.homeClubId;
     const nextClubs = { ...gameState.clubs };
 
@@ -403,7 +383,7 @@ export default function Home() {
 
   const handleAdvanceWeek = () => {
     const next = advanceWeek(gameState);
-    updateAndSave(next, `第${next.currentWeek}週（${getPhaseLabel(next.currentPhase)}）へ進みました。`);
+    updateAndSave(next, `第${next.currentWeek}ターン（${getPhaseLabel(next.currentPhase)}）へ進みました。`);
   };
 
   return (
@@ -422,7 +402,13 @@ export default function Home() {
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              {gameState.year}年 第<strong className="text-white">{gameState.currentWeek}</strong>/52週 —{' '}
+              {gameState.year}年{' '}
+              <strong className="text-white">
+                {gameState.phaseMaxTurns
+                  ? `第${gameState.currentWeek}/${gameState.phaseMaxTurns}ターン`
+                  : `第${gameState.currentWeek}ターン`}
+              </strong>{' '}
+              —{' '}
               <span className="text-amber-300 font-semibold">
                 {getPhaseLabel(gameState.currentPhase)}
               </span>
@@ -449,7 +435,7 @@ export default function Home() {
             <div className="text-right">
               <p className="text-[11px] text-slate-400">平日コマンド残</p>
               <p className="text-base font-mono font-bold text-sky-300">
-                {gameState.commandsRemainingThisWeek} / 2
+                {gameState.commandsRemainingThisWeek} / {maxCmdsThisTurn}
               </p>
             </div>
             <div className="flex gap-2">
@@ -500,7 +486,7 @@ export default function Home() {
         <div className="max-w-7xl mx-auto flex flex-wrap gap-2 py-2.5">
           {(
             [
-              { id: 'WEEKLY', label: '週次進行 & 平日コマンド' },
+              { id: 'WEEKLY', label: 'ターン進行 & 平日コマンド' },
               { id: 'ROSTER', label: 'ロスター & 特殊能力' },
               { id: 'MANAGEMENT', label: '施設・スタッフ・スポンサー' },
               { id: 'SCOUT', label: 'スカウト & FA市場' },
@@ -596,7 +582,7 @@ export default function Home() {
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-bold text-white">
-                    平日フェーズ（最大2コマンド実行可能）
+                    平日フェーズ（最大{maxCmdsThisTurn}コマンド実行可能）
                   </h2>
                   <span className="text-xs text-slate-400">
                     チャンプ特訓対象: {gameState.players[selectedGrindPlayerId]?.name}
@@ -621,10 +607,10 @@ export default function Home() {
               </section>
 
               <section className="space-y-3">
-                <h2 className="text-lg font-bold text-white">週末フェーズ・公式戦</h2>
+                <h2 className="text-lg font-bold text-white">試合フェーズ・公式戦</h2>
                 {thisWeekMatches.length === 0 ? (
                   <div className="p-5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-400">
-                    今週の公式戦はありません。「次の週へ進む」で週次決算・次週へ進行できます。
+                    このターンの公式戦はありません。「ターンを終えて次へ進む」で次ターンへ進行できます。
                   </div>
                 ) : (
                   <div className="space-y-2.5">
@@ -702,8 +688,8 @@ export default function Home() {
                     {gameState.commandsRemainingThisWeek > 0
                       ? `平日コマンドを実行してください (残 ${gameState.commandsRemainingThisWeek} 回)`
                       : uncompletedPlayerMatches.length > 0
-                      ? `今週の公式戦をすべて完了してください (残 ${uncompletedPlayerMatches.length} 試合)`
-                      : '週末を終えて次の週へ進む'}
+                      ? `今ターンの公式戦をすべて完了してください (残 ${uncompletedPlayerMatches.length} 試合)`
+                      : 'ターンを終えて次へ進む'}
                   </button>
                 </div>
               </section>
@@ -782,6 +768,7 @@ export default function Home() {
             playerRegionId={gameState.playerRegionId}
             currentWeek={gameState.currentWeek}
             schedule={gameState.schedule}
+            currentPhase={gameState.currentPhase}
             tournamentHistory={gameState.tournamentHistory}
             activeInternational={gameState.activeInternational}
           />

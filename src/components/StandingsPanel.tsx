@@ -7,6 +7,7 @@ import {
   Club,
   RegionId,
   ScheduledMatch,
+  SeasonPhase,
   TournamentRecord,
 } from '@/types/game';
 
@@ -15,6 +16,7 @@ interface StandingsPanelProps {
   playerClubId: string;
   playerRegionId: RegionId;
   currentWeek: number;
+  currentPhase?: SeasonPhase;
   schedule?: ScheduledMatch[];
   tournamentHistory?: TournamentRecord[];
   activeInternational?: ActiveInternationalTournament | null;
@@ -25,6 +27,7 @@ export default function StandingsPanel({
   playerClubId,
   playerRegionId,
   currentWeek,
+  currentPhase = 'OFFSEASON',
   schedule = [],
   tournamentHistory = [],
   activeInternational,
@@ -76,7 +79,7 @@ export default function StandingsPanel({
     }
 
     if (activeFormat === 'BO3_2STAGE_UPPER_LOWER') {
-      const isStage2 = (currentWeek >= 22 && currentWeek <= 28) || (currentWeek >= 36 && currentWeek <= 40);
+      const isStage2 = schedule.some((m) => m.competitionName.includes('登竜門グループ'));
       if (isStage2) {
         const sortedAll = sortClubs(rawTierClubs);
         const upperCut = Math.max(2, Math.ceil(sortedAll.length * 0.57));
@@ -98,39 +101,19 @@ export default function StandingsPanel({
     return [{ title: '総合順位表', list: sortClubs(rawTierClubs) }];
   })();
 
-  // 現在進行中のフェーズ・Splitに属するトーナメント試合のみ抽出（終了したら消える）
-  const activeWeekRange: [number, number] | null =
-    currentWeek >= 11 && currentWeek <= 12
-      ? [11, 12] // Split 1 PO
-      : currentWeek >= 13 && currentWeek <= 16
-      ? [13, 16] // Spring Clash
-      : currentWeek >= 26 && currentWeek <= 28
-      ? [26, 28] // Split 2 PO
-      : currentWeek >= 29 && currentWeek <= 32
-      ? [29, 32] // MSI
-      : currentWeek >= 39 && currentWeek <= 40
-      ? [39, 40] // Split 3 PO
-      : currentWeek >= 41 && currentWeek <= 43
-      ? [41, 43] // シーズンファイナル
-      : currentWeek === 44
-      ? [44, 44] // 10月プロモーション
-      : currentWeek >= 48 && currentWeek <= 51
-      ? [48, 51] // Worlds
-      : null;
-
-  const activeBracketMatches = activeWeekRange
-    ? schedule.filter(
-        (m) =>
-          m.week >= activeWeekRange[0] &&
-          m.week <= activeWeekRange[1] &&
-          (m.competitionName.includes('プレイオフ') ||
-            m.competitionName.includes('シーズンファイナル') ||
-            m.competitionName.includes('プロモーション') ||
-            m.competitionName.includes('Spring Clash') ||
-            m.competitionName.includes('MSI') ||
-            m.competitionName.includes('Worlds'))
-      )
-    : [];
+  // 現在進行中のフェーズに属するトーナメント試合のみ抽出（終了したら消える）
+  const activeBracketMatches = schedule.filter((m) => {
+    if (currentPhase === 'SPLIT_1') return m.competitionName.includes('Split 1 プレイオフ');
+    if (currentPhase === 'SPLIT_2') return m.competitionName.includes('Split 2 プレイオフ');
+    if (currentPhase === 'SPLIT_3') return m.competitionName.includes('Split 3 プレイオフ');
+    if (currentPhase === 'SPRING_CLASH') return m.competitionName.includes('Spring Clash');
+    if (currentPhase === 'MSI') return m.competitionName.includes('MSI');
+    if (currentPhase === 'PROMOTION') {
+      return m.competitionName.includes('シーズンファイナル') || m.competitionName.includes('昇格入れ替え戦');
+    }
+    if (currentPhase === 'WORLDS') return m.competitionName.includes('Worlds');
+    return false;
+  });
 
   const seasonFinalsMatches = activeBracketMatches.filter((m) =>
     m.competitionName.includes('シーズンファイナル')

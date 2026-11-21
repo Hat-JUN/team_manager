@@ -246,11 +246,11 @@ export type SeasonPhase =
   | 'SPRING_CLASH'       // 第13〜16週
   | 'SPLIT_2'            // 第17〜28週
   | 'MSI'                // 第29〜32週
-  | 'SPLIT_3'            // 第33〜41週
-  | 'PROMOTION'          // 第42〜44週
-  | 'NATIONS_FESTIVAL'   // 第45〜47週
-  | 'WORLDS'             // 第48〜51週
-  | 'AWARDS_SETTLEMENT'; // 第52週
+  | 'SPLIT_3'            // Split 3（Summer）
+  | 'PROMOTION'          // シーズンファイナル＆全地域プロモーション（昇降格戦）
+  | 'NATIONS_FESTIVAL'   // Nations Festival（国家連合対抗戦）
+  | 'WORLDS'             // World Championship
+  | 'AWARDS_SETTLEMENT'; // 年度末表彰・財務決算
 
 export type SeriesFormat = 'Bo1' | 'Bo3' | 'Bo5' | 'Bo7';
 
@@ -371,9 +371,14 @@ export interface ActiveInternationalTournament {
 export interface GameState {
   version: string;
   year: number;
-  currentWeek: number; // 1〜52
+  /** 互換用: 現在のフェーズ内ターン番号 (1〜) */
+  currentWeek: number;
+  /** フェーズ内の最大ターン数 (オフシーズン=5, 国際大会不参加=5, 試合フェーズは可変) */
+  phaseMaxTurns?: number;
+  /** 年間の通算経過ターン数 */
+  totalTurns?: number;
   currentPhase: SeasonPhase;
-  commandsRemainingThisWeek: number; // 最大2
+  commandsRemainingThisWeek: number; // 試合あり=1, オフ/不参加=2
   playerClubId: string;
   playerRegionId: RegionId;
   clubs: Record<string, Club>;

@@ -16,7 +16,9 @@ export function loadGameFromLocalStorage(): GameState | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    return JSON.parse(raw) as GameState;
+    const parsed = JSON.parse(raw) as GameState;
+    if (parsed.version !== '2.0.0') return null;
+    return parsed;
   } catch (e) {
     console.error('Failed to load game state:', e);
     return null;
