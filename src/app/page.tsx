@@ -11,6 +11,7 @@ import StandingsPanel from '@/components/StandingsPanel';
 import { CHAMPION_MAP } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
 import { SeriesSimulationResult, simulateSeries } from '@/engine/matchEngine';
+import { isMatchInPhase } from '@/engine/tournamentEngine';
 import {
   clearSavedGame,
   exportGameStateJson,
@@ -160,6 +161,7 @@ export default function Home() {
     : gameState.schedule.filter(
         (m) =>
           m.week === gameState.currentWeek &&
+          isMatchInPhase(m, gameState.currentPhase) &&
           (m.homeClubId === playerClub.id || m.awayClubId === playerClub.id)
       );
   const thisWeekMatches =

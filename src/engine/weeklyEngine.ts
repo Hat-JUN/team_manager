@@ -1,7 +1,7 @@
 import { getChampionsForRole } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
 import { simulateSeries } from '@/engine/matchEngine';
-import { advancePhaseOrSubstep } from '@/engine/tournamentEngine';
+import { advancePhaseOrSubstep, isMatchInPhase } from '@/engine/tournamentEngine';
 import {
   calcOverall,
   generatePlayer,
@@ -622,10 +622,17 @@ export function advanceWeek(state: GameState): GameState {
   const nextSchedule = [...state.schedule];
   const logs = [...state.newsLog];
 
-  // 1. 今週の未消化マッチをシミュレート
-  for (let i = 0; i < nextSchedule.length; i++) {
-    const m = nextSchedule[i];
-    if (m.week === state.currentWeek && !m.isCompleted) {
+  // 1. 現在フェーズ・今ターンの未消化マッチをシミュレート（オフシーズンや不参加国際期間では消化しない）
+  const isActiveMatchTurn =
+    state.phaseMaxTurns !== 5 &&
+    state.currentPhase !== 'OFFSEASON' &&
+    state.currentPhase !== 'NATIONS_FESTIVAL' &&
+    state.currentPhase !== 'AWARDS_SETTLEMENT';
+
+  if (isActiveMatchTurn) {
+    for (let i = 0; i < nextSchedule.length; i++) {
+      const m = nextSchedule[i];
+      if (m.week === state.currentWeek && !m.isCompleted && isMatchInPhase(m, state.currentPhase)) {
       const home = nextClubs[m.homeClubId];
       const away = nextClubs[m.awayClubId];
       if (!home || !away) continue;
@@ -670,13 +677,14 @@ export function advanceWeek(state: GameState): GameState {
       nextClubs[winnerClub.id] = winnerClub;
       nextClubs[loserClub.id] = loserClub;
 
-      if (home.isPlayerControlled || away.isPlayerControlled) {
-        logs.unshift({
-          week: state.currentWeek,
-          year: state.year,
-          message: `試合結果: ${home.shortName} ${res.homeScore} - ${res.awayScore} ${away.shortName}`,
-          type: 'MATCH',
-        });
+        if (home.isPlayerControlled || away.isPlayerControlled) {
+          logs.unshift({
+            week: state.currentWeek,
+            year: state.year,
+            message: `試合結果: ${home.shortName} ${res.homeScore} - ${res.awayScore} ${away.shortName}`,
+            type: 'MATCH',
+          });
+        }
       }
     }
   }

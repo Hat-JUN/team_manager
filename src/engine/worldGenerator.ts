@@ -302,16 +302,14 @@ function createRoundRobinRounds(clubs: Club[], roundsCount: number): [Club, Club
 function mapRoundsToWeeks(
   rounds: [Club, Club][][],
   weekStart: number,
-  weekEnd: number,
+  _weekEnd: number,
   competitionName: string,
   isHardFearless: boolean,
   format: SeriesFormat
 ): ScheduledMatch[] {
-  const totalWeeks = Math.max(1, weekEnd - weekStart + 1);
   const matches: ScheduledMatch[] = [];
   rounds.forEach((roundMatches, rIdx) => {
-    const weekOffset = Math.floor((rIdx * totalWeeks) / Math.max(1, rounds.length));
-    const week = Math.min(weekEnd, weekStart + weekOffset);
+    const week = format === 'Bo1' ? weekStart + Math.floor(rIdx / 2) : weekStart + rIdx;
     for (const [home, away] of roundMatches) {
       matches.push({
         id: nextId('mat'),

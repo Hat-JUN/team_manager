@@ -10,11 +10,58 @@ import {
   RegionId,
   Role,
   ScheduledMatch,
+  SeasonPhase,
   SeriesFormat,
   TournamentRecord,
 } from '@/types/game';
 
 const ROLES: Role[] = ['TOP', 'JG', 'MID', 'ADC', 'SUP'];
+
+/**
+ * 試合が現在のフェーズに属するかを判定する（別フェーズの同じターン番号との混同防止）
+ */
+export function isMatchInPhase(match: ScheduledMatch, phase: SeasonPhase): boolean {
+  const name = match.competitionName;
+  switch (phase) {
+    case 'SPLIT_1':
+      return (
+        !name.includes('Spring Clash') &&
+        !name.includes('MSI') &&
+        !name.includes('Worlds') &&
+        !name.includes('シーズンファイナル') &&
+        !name.includes('昇格入れ替え戦') &&
+        name.includes('Split 1')
+      );
+    case 'SPLIT_2':
+      return (
+        !name.includes('Spring Clash') &&
+        !name.includes('MSI') &&
+        !name.includes('Worlds') &&
+        !name.includes('シーズンファイナル') &&
+        !name.includes('昇格入れ替え戦') &&
+        name.includes('Split 2')
+      );
+    case 'SPLIT_3':
+      return (
+        !name.includes('Spring Clash') &&
+        !name.includes('MSI') &&
+        !name.includes('Worlds') &&
+        !name.includes('シーズンファイナル') &&
+        !name.includes('昇格入れ替え戦') &&
+        name.includes('Split 3')
+      );
+    case 'SPRING_CLASH':
+      return name.includes('Spring Clash');
+    case 'MSI':
+      return name.includes('MSI');
+    case 'PROMOTION':
+      return name.includes('シーズンファイナル') || name.includes('昇格入れ替え戦');
+    case 'WORLDS':
+      return name.includes('Worlds');
+    default:
+      return false;
+  }
+}
 
 function getSortedClubs(clubs: Club[]): Club[] {
   return [...clubs].sort((a, b) => {
@@ -1107,7 +1154,7 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         const newMatches: ScheduledMatch[] = [];
         for (let i = 0; i + 1 < activeSwiss.length; i += 2) {
           newMatches.push(
-            makeMatch(nextW, `${region.name} スイスステージ次節`, activeSwiss[i].id, activeSwiss[i + 1].id, 'Bo3', region.isAlwaysHardFearless)
+            makeMatch(nextW, `${region.name} Split ${splitNum} スイスステージ次節`, activeSwiss[i].id, activeSwiss[i + 1].id, 'Bo3', region.isAlwaysHardFearless)
           );
         }
         if (newMatches.some((m) => m.homeClubId === pClub.id || m.awayClubId === pClub.id)) {
