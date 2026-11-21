@@ -109,7 +109,11 @@ export default function StandingsPanel({
     if (currentPhase === 'SPRING_CLASH') return m.competitionName.includes('Spring Clash');
     if (currentPhase === 'MSI') return m.competitionName.includes('MSI');
     if (currentPhase === 'PROMOTION') {
-      return m.competitionName.includes('シーズンファイナル') || m.competitionName.includes('昇格入れ替え戦');
+      return (
+        m.competitionName.includes('シーズンファイナル') ||
+        m.competitionName.includes('昇格入れ替え戦') ||
+        m.competitionName.includes('プロモーション')
+      );
     }
     if (currentPhase === 'WORLDS') return m.competitionName.includes('Worlds');
     return false;

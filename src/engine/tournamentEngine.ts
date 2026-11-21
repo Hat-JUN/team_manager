@@ -55,7 +55,11 @@ export function isMatchInPhase(match: ScheduledMatch, phase: SeasonPhase): boole
     case 'MSI':
       return name.includes('MSI');
     case 'PROMOTION':
-      return name.includes('シーズンファイナル') || name.includes('昇格入れ替え戦');
+      return (
+        name.includes('シーズンファイナル') ||
+        name.includes('昇格入れ替え戦') ||
+        name.includes('プロモーション')
+      );
     case 'WORLDS':
       return name.includes('Worlds');
     default:
@@ -721,6 +725,78 @@ function startPromotionOrNationsPhase(
 ): GameState {
   const pClub = nextClubs[state.playerClubId];
   const region = REGIONS[state.playerRegionId];
+
+  // 同地域の現在のTier別CP順位
+  const tier1Sorted = Object.values(nextClubs)
+    .filter((c) => c.regionId === pClub.regionId && c.tier === 1)
+    .sort((a, b) => b.championshipPoints - a.championshipPoints);
+  const tier2Sorted = Object.values(nextClubs)
+    .filter((c) => c.regionId === pClub.regionId && c.tier === 2)
+    .sort((a, b) => b.championshipPoints - a.championshipPoints);
+  const tier3Sorted = Object.values(nextClubs)
+    .filter((c) => c.regionId === pClub.regionId && c.tier === 3)
+    .sort((a, b) => b.championshipPoints - a.championshipPoints);
+
+  const isTier1Bottom = pClub.tier === 1 && tier1Sorted[tier1Sorted.length - 1]?.id === pClub.id;
+  const isTier2Bottom = pClub.tier === 2 && tier2Sorted[tier2Sorted.length - 1]?.id === pClub.id;
+
+  // Tier 1最下位: Tier 2 シーズンファイナル勝者をバックグラウンド決定し、プロモーションシリーズ(Bo5)へ
+  if (isTier1Bottom && tier2Sorted.length >= 2) {
+    const t2Challenger = tier2Sorted[0];
+    nextSchedule.push(
+      makeMatch(1, `${region.name} Tier1 プロモーションシリーズ (Bo5)`, pClub.id, t2Challenger.id, 'Bo5', region.isAlwaysHardFearless)
+    );
+    logs.unshift({
+      week: 1,
+      year: state.year,
+      message: `⚠️ ${pClub.name} はTier 1最下位のため、残留を懸けた『プロモーションシリーズ (Bo5)』へ出場します！`,
+      type: 'AWARD',
+    });
+    return {
+      ...state,
+      clubs: nextClubs,
+      schedule: nextSchedule,
+      tournamentHistory: nextHistory,
+      internationalBonuses: nextBonuses,
+      activeInternational: null,
+      currentPhase: 'PROMOTION',
+      currentWeek: 1,
+      phaseMaxTurns: undefined,
+      totalTurns: (state.totalTurns ?? state.currentWeek) + 1,
+      commandsRemainingThisWeek: 1,
+      newsLog: logs,
+    };
+  }
+
+  // Tier 2最下位: Tier 3 1位との残留戦プロモーションシリーズ(Bo5)へ
+  if (isTier2Bottom && tier3Sorted.length >= 1) {
+    const t3Challenger = tier3Sorted[0];
+    nextSchedule.push(
+      makeMatch(1, `${region.name} Tier2 プロモーションシリーズ (Bo5)`, pClub.id, t3Challenger.id, 'Bo5', region.isAlwaysHardFearless)
+    );
+    logs.unshift({
+      week: 1,
+      year: state.year,
+      message: `⚠️ ${pClub.name} はTier 2最下位のため、残留を懸けた『プロモーションシリーズ (Bo5)』へ出場します！`,
+      type: 'AWARD',
+    });
+    return {
+      ...state,
+      clubs: nextClubs,
+      schedule: nextSchedule,
+      tournamentHistory: nextHistory,
+      internationalBonuses: nextBonuses,
+      activeInternational: null,
+      currentPhase: 'PROMOTION',
+      currentWeek: 1,
+      phaseMaxTurns: undefined,
+      totalTurns: (state.totalTurns ?? state.currentWeek) + 1,
+      commandsRemainingThisWeek: 1,
+      newsLog: logs,
+    };
+  }
+
+  // Tier 1 (非最下位): Nations Festivalへ
   if (pClub.tier === 1) {
     logs.unshift({
       week: 1,
@@ -744,10 +820,8 @@ function startPromotionOrNationsPhase(
     };
   }
 
-  // Tier 2 / Tier 3: シーズンファイナル (CP上位4チーム)
-  const cpTop = Object.values(nextClubs)
-    .filter((c) => c.regionId === pClub.regionId && c.tier === pClub.tier)
-    .sort((a, b) => b.championshipPoints - a.championshipPoints);
+  // Tier 2 / Tier 3: シーズンファイナル (CP上位4チーム) → 優勝チームがプロモーションシリーズへ
+  const cpTop = pClub.tier === 2 ? tier2Sorted : tier3Sorted;
 
   if (cpTop.length >= 4 && cpTop.slice(0, 4).some((c) => c.id === pClub.id)) {
     nextSchedule.push(
@@ -757,7 +831,7 @@ function startPromotionOrNationsPhase(
     logs.unshift({
       week: 1,
       year: state.year,
-      message: `🔥 ${pClub.name} が Tier ${pClub.tier} シーズンファイナル（昇格決定戦）に進出しました！`,
+      message: `🔥 ${pClub.name} が Tier ${pClub.tier} シーズンファイナル（昇格挑戦権争奪）に進出しました！`,
       type: 'AWARD',
     });
     return {
@@ -1589,13 +1663,13 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
   }
 
   // ==========================================================================
-  // 5. PROMOTION (Tier 2 / 3 シーズンファイナル & 昇格戦)
+  // 5. PROMOTION (シーズンファイナル & プロモーションシリーズ)
   // ==========================================================================
   if (state.currentPhase === 'PROMOTION') {
     const playerRem = nextSchedule.filter(
       (m) =>
         !m.isCompleted &&
-        (m.competitionName.includes('シーズンファイナル') || m.competitionName.includes('昇格入れ替え戦')) &&
+        isMatchInPhase(m, 'PROMOTION') &&
         (m.homeClubId === pClub.id || m.awayClubId === pClub.id)
     );
     if (playerRem.length > 0) {
@@ -1611,7 +1685,7 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
 
     // 残りのAIマッチを消化
     nextSchedule = nextSchedule.map((m) =>
-      !m.isCompleted && (m.competitionName.includes('シーズンファイナル') || m.competitionName.includes('昇格入れ替え戦'))
+      !m.isCompleted && isMatchInPhase(m, 'PROMOTION')
         ? simulateMatchInPlace(m, nextClubs, state, false)
         : m
     );
@@ -1620,8 +1694,7 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
     const m2 = nextSchedule.find((m) => m.competitionName.includes('シーズンファイナル M2'));
     const m3 = nextSchedule.find((m) => m.competitionName.includes('シーズンファイナル M3'));
     const m4 = nextSchedule.find((m) => m.competitionName.includes('シーズンファイナル M4'));
-    const m5 = nextSchedule.find((m) => m.competitionName.includes('シーズンファイナル M5'));
-    const promo = nextSchedule.find((m) => m.competitionName.includes('昇格入れ替え戦'));
+    const promo = nextSchedule.find((m) => m.competitionName.includes('プロモーションシリーズ') || m.competitionName.includes('昇格入れ替え戦'));
 
     if (m1?.winnerClubId && m2?.winnerClubId && !m3) {
       const m1Loser = m1.winnerClubId === m1.homeClubId ? m1.awayClubId : m1.homeClubId;
@@ -1646,29 +1719,59 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
     }
 
     const doneM4 = nextSchedule.find((m) => m.competitionName.includes('シーズンファイナル M4'));
-    if (doneM4?.isCompleted && !promo && pClub.tier === 2) {
+    if (doneM4?.isCompleted && !promo && (pClub.tier === 2 || pClub.tier === 3)) {
+      const targetUpperTier = pClub.tier === 2 ? 1 : 2;
       const upperBottom = Object.values(nextClubs)
-        .filter((c) => c.regionId === pClub.regionId && c.tier === 1)
+        .filter((c) => c.regionId === pClub.regionId && c.tier === targetUpperTier)
         .sort((a, b) => a.championshipPoints - b.championshipPoints)[0];
       if (upperBottom && doneM4.winnerClubId === pClub.id) {
         const nextW = state.currentWeek + 1;
-        nextSchedule.push(makeMatch(nextW, `${region.name} Tier1 昇格入れ替え戦 (Bo5)`, upperBottom.id, pClub.id, 'Bo5', region.isAlwaysHardFearless));
-        return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 1 };
+        nextSchedule.push(
+          makeMatch(nextW, `${region.name} Tier${targetUpperTier} プロモーションシリーズ (Bo5)`, upperBottom.id, pClub.id, 'Bo5', region.isAlwaysHardFearless)
+        );
+        logs.unshift({
+          week: nextW,
+          year: state.year,
+          message: `⚔️ ${pClub.name} がシーズンファイナルを制し、Tier ${targetUpperTier} 昇格を懸けた『プロモーションシリーズ (Bo5)』へ進出！`,
+          type: 'AWARD',
+        });
+        return {
+          ...state,
+          clubs: nextClubs,
+          schedule: nextSchedule,
+          currentWeek: nextW,
+          totalTurns: nextTotalTurns,
+          commandsRemainingThisWeek: 1,
+          newsLog: logs,
+        };
       }
     }
 
-    if (promo?.isCompleted && promo.winnerClubId === pClub.id) {
-      const loserId = promo.winnerClubId === promo.homeClubId ? promo.awayClubId : promo.homeClubId;
-      nextClubs[pClub.id] = { ...nextClubs[pClub.id], tier: 1 };
-      if (nextClubs[loserId]) nextClubs[loserId] = { ...nextClubs[loserId], tier: 2 };
-      logs.unshift({ week: state.currentWeek, year: state.year, message: `🎊 ${pClub.name} が Tier 1 昇格を果たしました！`, type: 'AWARD' });
-    } else if (doneM4?.winnerClubId === pClub.id && pClub.tier === 3) {
-      const upperBottom = Object.values(nextClubs)
-        .filter((c) => c.regionId === pClub.regionId && c.tier === 2)
-        .sort((a, b) => a.championshipPoints - b.championshipPoints)[0];
-      nextClubs[pClub.id] = { ...nextClubs[pClub.id], tier: 2 };
-      if (upperBottom) nextClubs[upperBottom.id] = { ...nextClubs[upperBottom.id], tier: 3 };
-      logs.unshift({ week: state.currentWeek, year: state.year, message: `🎊 ${pClub.name} が Tier 2 昇格を果たしました！`, type: 'AWARD' });
+    // プロモーションシリーズ結果反映（昇格・残留・降格）
+    if (promo?.isCompleted && promo.winnerClubId) {
+      const winnerId = promo.winnerClubId;
+      const loserId = winnerId === promo.homeClubId ? promo.awayClubId : promo.homeClubId;
+      const winnerClub = nextClubs[winnerId];
+      const loserClub = nextClubs[loserId];
+      if (winnerClub && loserClub && winnerClub.tier > loserClub.tier) {
+        const upperTier = loserClub.tier;
+        const lowerTier = winnerClub.tier;
+        nextClubs[winnerId] = { ...winnerClub, tier: upperTier };
+        nextClubs[loserId] = { ...loserClub, tier: lowerTier };
+        logs.unshift({
+          week: state.currentWeek,
+          year: state.year,
+          message: `🎊 プロモーションシリーズ結果: ${winnerClub.name} が Tier ${upperTier} へ昇格し、${loserClub.name} が Tier ${lowerTier} へ降格しました！`,
+          type: 'AWARD',
+        });
+      } else if (winnerClub && loserClub) {
+        logs.unshift({
+          week: state.currentWeek,
+          year: state.year,
+          message: `🛡️ プロモーションシリーズ結果: ${winnerClub.name} が Tier ${winnerClub.tier} 残留を決めました！`,
+          type: 'INFO',
+        });
+      }
     }
 
     return {
