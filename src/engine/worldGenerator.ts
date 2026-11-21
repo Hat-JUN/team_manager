@@ -309,7 +309,7 @@ function mapRoundsToWeeks(
 ): ScheduledMatch[] {
   const matches: ScheduledMatch[] = [];
   rounds.forEach((roundMatches, rIdx) => {
-    const week = format === 'Bo1' ? weekStart + Math.floor(rIdx / 2) : weekStart + rIdx;
+    const week = weekStart + rIdx;
     for (const [home, away] of roundMatches) {
       matches.push({
         id: nextId('mat'),

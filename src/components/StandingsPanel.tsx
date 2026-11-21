@@ -136,12 +136,16 @@ export default function StandingsPanel({
       m.competitionName.includes('Spring Clash STEP3') ||
       m.competitionName.includes('Spring Clash 決勝')
   );
+  const msiKnockoutMatches = activeBracketMatches.filter((m) =>
+    m.competitionName.includes('MSI STEP3')
+  );
   const otherMatches = activeBracketMatches.filter(
     (m) =>
       !m.competitionName.includes('シーズンファイナル') &&
       !m.competitionName.includes('プレイオフ') &&
       !m.competitionName.includes('Spring Clash STEP3') &&
-      !m.competitionName.includes('Spring Clash 決勝')
+      !m.competitionName.includes('Spring Clash 決勝') &&
+      !m.competitionName.includes('MSI STEP3')
   );
 
   const renderBracketBox = (m?: ScheduledMatch, placeholderTitle?: string) => {
@@ -557,6 +561,74 @@ export default function StandingsPanel({
                     ) : (
                       <span className="text-xs text-slate-500">決勝勝者待ち</span>
                     )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+          {msiKnockoutMatches.length > 0 && (() => {
+            const fm = (tag: string) => msiKnockoutMatches.find((m) => m.competitionName.includes(tag));
+            const gf = fm('グランドファイナル');
+            const champ = gf?.isCompleted && gf.winnerClubId ? clubs[gf.winnerClubId] : null;
+            return (
+              <div className="space-y-5">
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-sky-300">▲ Upper Bracket（勝者側）& グランドファイナル</p>
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
+                    <div className="space-y-2">
+                      <p className="text-[10px] font-mono text-slate-400">UB 準々決勝 (Bo5)</p>
+                      {renderBracketBox(fm('QF1'), 'QF1')}
+                      {renderBracketBox(fm('QF2'), 'QF2')}
+                      {renderBracketBox(fm('QF3'), 'QF3')}
+                      {renderBracketBox(fm('QF4'), 'QF4')}
+                    </div>
+                    <div className="space-y-4 md:pl-3 md:border-l-2 md:border-slate-700">
+                      <p className="text-[10px] font-mono text-slate-400">UB 準決勝 (Bo5)</p>
+                      {renderBracketBox(fm('UB準決勝 SF1'), 'UB SF1')}
+                      {renderBracketBox(fm('UB準決勝 SF2'), 'UB SF2')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-slate-700">
+                      <p className="text-[10px] font-mono text-amber-300">UB 決勝 (Bo5)</p>
+                      {renderBracketBox(fm('UB決勝'), 'UB Final')}
+                    </div>
+                    <div className="space-y-3 md:pl-3 md:border-l-2 md:border-amber-500/60">
+                      <p className="text-[10px] font-mono text-emerald-300 font-bold">グランドファイナル (Bo5)</p>
+                      {renderBracketBox(gf, 'Grand Final')}
+                      <div className="p-3 rounded-xl bg-slate-950 border border-amber-500/40 text-center">
+                        {champ ? (
+                          <>
+                            <span className="text-[10px] text-amber-400 font-bold block">🏆 MSI CHAMPION</span>
+                            <span className="text-xs font-bold text-white">[{champ.shortName}] {champ.name}</span>
+                          </>
+                        ) : (
+                          <span className="text-[11px] text-slate-500">王者決定待ち</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-3 border-t border-slate-800">
+                  <p className="text-xs font-bold text-rose-300">▼ Lower Bracket（敗者側）</p>
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
+                    <div className="space-y-2">
+                      <p className="text-[10px] font-mono text-slate-400">LB 1回戦 (Bo5)</p>
+                      {renderBracketBox(fm('R1-A'), 'LB R1-A')}
+                      {renderBracketBox(fm('R1-B'), 'LB R1-B')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-slate-700">
+                      <p className="text-[10px] font-mono text-slate-400">LB 2回戦 (Bo5)</p>
+                      {renderBracketBox(fm('R2-A'), 'LB R2-A')}
+                      {renderBracketBox(fm('R2-B'), 'LB R2-B')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-slate-700">
+                      <p className="text-[10px] font-mono text-slate-400">LB 準決勝 (Bo5)</p>
+                      {renderBracketBox(fm('LB準決勝'), 'LB SF')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-rose-700/60">
+                      <p className="text-[10px] font-mono text-amber-300">LB 決勝 (Bo5)</p>
+                      {renderBracketBox(fm('LB決勝'), 'LB Final')}
+                    </div>
                   </div>
                 </div>
               </div>

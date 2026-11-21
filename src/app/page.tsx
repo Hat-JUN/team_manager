@@ -164,10 +164,7 @@ export default function Home() {
           isMatchInPhase(m, gameState.currentPhase) &&
           (m.homeClubId === playerClub.id || m.awayClubId === playerClub.id)
       );
-  const thisWeekMatches =
-    rawTurnMatches.length > 0 && rawTurnMatches[0].format === 'Bo1'
-      ? rawTurnMatches.slice(0, 2)
-      : rawTurnMatches.slice(0, 1);
+  const thisWeekMatches = rawTurnMatches.slice(0, 1);
   const uncompletedPlayerMatches = thisWeekMatches.filter((m) => !m.isCompleted);
 
   const handleCommand = (cmd: WeekdayCommandType) => {
