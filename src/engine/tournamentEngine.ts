@@ -886,7 +886,7 @@ function startWorldsPhase(
   for (const rid of regionIds) {
     const reg = REGIONS[rid];
     const t1 = Object.values(nextClubs)
-      .filter((c) => c.regionId === rid && c.tier === 1)
+      .filter((c) => c.regionId === rid && c.tier === 1 && c.championshipPoints > 0)
       .sort((a, b) => b.championshipPoints - a.championshipPoints);
     const hasMajorExtra = nextBonuses.worldsExtraMajorRegions.includes(rid);
     const hasMinorExtra = nextBonuses.worldsExtraMinorRegions.includes(rid);
@@ -1756,8 +1756,8 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       if (winnerClub && loserClub && winnerClub.tier > loserClub.tier) {
         const upperTier = loserClub.tier;
         const lowerTier = winnerClub.tier;
-        nextClubs[winnerId] = { ...winnerClub, tier: upperTier };
-        nextClubs[loserId] = { ...loserClub, tier: lowerTier };
+        nextClubs[winnerId] = { ...winnerClub, tier: upperTier, championshipPoints: 0 };
+        nextClubs[loserId] = { ...loserClub, tier: lowerTier, championshipPoints: 0 };
         logs.unshift({
           week: state.currentWeek,
           year: state.year,
