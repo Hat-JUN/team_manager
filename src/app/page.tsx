@@ -263,6 +263,38 @@ export default function Home() {
         : m
     );
     const m = gameState.schedule.find((x) => x.id === matchId)!;
+
+    // Worlds W51 ファイナル8 段階進出（準々決勝勝利 -> 準決勝追加 / 準決勝勝利 -> 決勝追加）
+    if (m.week === 51 && winnerClubId === playerClub.id) {
+      const opp =
+        Object.values(gameState.clubs).find(
+          (c) => c.tier === 1 && c.regionId !== playerClub.regionId && c.id !== m.awayClubId
+        ) ?? gameState.clubs[m.awayClubId];
+      if (m.competitionName.includes('準々決勝')) {
+        nextSchedule.push({
+          id: `w51_sf_${Date.now()}`,
+          week: 51,
+          competitionName: 'Worlds STEP4 準決勝 (Bo5)',
+          homeClubId: playerClub.id,
+          awayClubId: opp.id,
+          format: 'Bo5',
+          isHardFearless: true,
+          isCompleted: false,
+        });
+      } else if (m.competitionName.includes('準決勝')) {
+        nextSchedule.push({
+          id: `w51_gf_${Date.now()}`,
+          week: 51,
+          competitionName: 'Worlds STEP4 グランドファイナル (Bo7 / Game7ブラインド)',
+          homeClubId: playerClub.id,
+          awayClubId: opp.id,
+          format: 'Bo7',
+          isHardFearless: true,
+          isBlindPickGame7: true,
+          isCompleted: false,
+        });
+      }
+    }
     const loserId = winnerClubId === m.homeClubId ? m.awayClubId : m.homeClubId;
     const nextClubs = { ...gameState.clubs };
 

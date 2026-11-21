@@ -223,7 +223,25 @@ export default function MatchModal({
 
   // AIのターンを自動進行（次のプレイヤーターンまたは完了まで）
   useEffect(() => {
-    if (draftMode !== 'MANUAL' || currentGameResult || isGame7Blind) return;
+    if (draftMode !== 'MANUAL' || currentGameResult) return;
+
+    // Game 7 ブラインドピック：BANなし、相手ピックを自動セットしてプレイヤーは自由に5体ロック
+    if (isGame7Blind) {
+      const eMap = playerIsHome ? redPicks : bluePicks;
+      if (!ROLES.every((r) => Boolean(eMap[r]))) {
+        const auto = runAutoDraft({
+          blueRoster: homeRoster,
+          redRoster: awayRoster,
+          fearlessLockedIds: [],
+          isBlindPickGame7: true,
+          currentPatch,
+        });
+        if (playerIsHome) setRedPicks(auto.redPicks);
+        else setBluePicks(auto.bluePicks);
+      }
+      return;
+    }
+
     if (stepIndex >= DRAFT_STEPS.length) return;
 
     const step = DRAFT_STEPS[stepIndex];
@@ -322,6 +340,22 @@ export default function MatchModal({
   const enemyPicks = playerIsHome ? redPicks : bluePicks;
 
   const handlePlayerAction = (champId: string) => {
+    if (isGame7Blind) {
+      const champ = CHAMPION_MAP[champId];
+      if (!champ) return;
+      const targetRole =
+        champ.roles.includes(activePickRole) && !playerPicks[activePickRole]
+          ? activePickRole
+          : champ.roles.find((r) => !playerPicks[r]);
+      if (!targetRole) return;
+      if (playerSide === 'BLUE') {
+        setBluePicks((prev) => ({ ...prev, [targetRole]: champId }));
+      } else {
+        setRedPicks((prev) => ({ ...prev, [targetRole]: champId }));
+      }
+      return;
+    }
+
     if (!currentStep || currentStep.side !== playerSide) return;
 
     if (currentStep.type === 'BAN') {
@@ -759,14 +793,16 @@ export default function MatchModal({
                   {/* チャンピオン選択グリッド（色付き四角タグ付き） */}
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-64 overflow-y-auto pr-1">
                     {displayedChampions.map((c) => {
-                      const isUnavailable = unavailableSet.has(c.id);
-                      const isPlayerTurn = currentStep?.side === playerSide;
+                      const isUnavailable = isGame7Blind
+                        ? Object.values(playerPicks).includes(c.id)
+                        : unavailableSet.has(c.id);
+                      const isPlayerTurn = isGame7Blind || currentStep?.side === playerSide;
                       const targetRoleForChamp =
                         c.roles.includes(activePickRole) && !playerPicks[activePickRole]
                           ? activePickRole
                           : c.roles.find((r) => !playerPicks[r]);
                       const cannotPickRole =
-                        currentStep?.type === 'PICK' && !targetRoleForChamp;
+                        (isGame7Blind || currentStep?.type === 'PICK') && !targetRoleForChamp;
                       const disabled = !isPlayerTurn || isUnavailable || cannotPickRole;
 
                       const evalRole = targetRoleForChamp ?? c.roles[0] ?? activePickRole;

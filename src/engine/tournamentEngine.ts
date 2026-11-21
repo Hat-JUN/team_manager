@@ -1139,9 +1139,7 @@ export function processSeasonTransitions(
       const opp = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId) ?? pClub;
       if (wins >= 2) {
         nextSchedule.push(
-          makeMatch(51, 'Worlds STEP4 ファイナル8 準々決勝 (Bo5)', pClub.id, opp.id, 'Bo5', true),
-          makeMatch(51, 'Worlds STEP4 準決勝 (Bo5)', pClub.id, opp.id, 'Bo5', true),
-          makeMatch(51, 'Worlds STEP4 グランドファイナル (Bo7 / Game7ブラインド)', pClub.id, opp.id, 'Bo7', true, true)
+          makeMatch(51, 'Worlds STEP4 ファイナル8 準々決勝 (Bo5)', pClub.id, opp.id, 'Bo5', true)
         );
         logs.unshift({
           week: 50,
@@ -1172,9 +1170,7 @@ export function processSeasonTransitions(
       if (sl.winnerClubId === pClub.id) {
         const opp = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId) ?? pClub;
         nextSchedule.push(
-          makeMatch(51, 'Worlds STEP4 ファイナル8 準々決勝 (Bo5)', pClub.id, opp.id, 'Bo5', true),
-          makeMatch(51, 'Worlds STEP4 準決勝 (Bo5)', pClub.id, opp.id, 'Bo5', true),
-          makeMatch(51, 'Worlds STEP4 グランドファイナル (Bo7 / Game7ブラインド)', pClub.id, opp.id, 'Bo7', true, true)
+          makeMatch(51, 'Worlds STEP4 ファイナル8 準々決勝 (Bo5)', pClub.id, opp.id, 'Bo5', true)
         );
       } else {
         logs.unshift({ week: 51, year: state.year, message: `😢 ${pClub.name} は Worlds ステップラダーで敗退しました（賞金なし）。`, type: 'INFO' });

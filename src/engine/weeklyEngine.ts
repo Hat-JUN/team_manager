@@ -872,6 +872,13 @@ export function advanceWeek(state: GameState): GameState {
           splitGameDiff: 0,
         };
       }
+      nextBonuses = {
+        msiExemptMajorRegions: [],
+        msiExemptMinorRegions: [],
+        worldsExtraMajorRegions: [],
+        worldsExtraMinorRegions: [],
+      };
+      nextActiveIntl = null;
 
       nextYear += 1;
       nextWeek = 1;
