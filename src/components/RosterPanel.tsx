@@ -71,208 +71,201 @@ export default function RosterPanel({
     return (
       <div
         key={p.id}
-        className={`p-4 rounded-xl border bg-slate-900/90 transition-all ${
+        className={`p-3.5 rounded-xl border bg-slate-900/90 flex flex-col justify-between gap-3 transition-all ${
           isGrindTarget ? 'border-amber-400/80 ring-1 ring-amber-400/40' : 'border-slate-800'
         }`}
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
+        <div className="space-y-2.5">
+          {/* ヘッダー: ロール・名前・ランク */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-1.5">
               <span className="px-2 py-0.5 text-xs font-mono font-bold rounded bg-slate-800 text-amber-300">
                 {label}
               </span>
-              <h3 className="text-base font-bold text-white">{p.name}</h3>
               <span className={`px-2 py-0.5 text-[11px] font-bold rounded border ${rankBadge.cls}`}>
                 {rankBadge.label} ({p.overall})
               </span>
+            </div>
+            <h3 className="text-base font-bold text-white truncate">{p.name}</h3>
+            <div className="flex flex-wrap gap-1">
               {p.isFranchisePlayer && (
-                <span className="px-2 py-0.5 text-[10px] rounded bg-indigo-500/20 text-indigo-300 border border-indigo-400/40">
+                <span className="px-1.5 py-0.5 text-[10px] rounded bg-indigo-500/20 text-indigo-300 border border-indigo-400/40">
                   生え抜き
                 </span>
               )}
               {p.importPenaltyWeeks > 0 && (
-                <span className="px-2 py-0.5 text-[10px] rounded bg-orange-500/20 text-orange-300 border border-orange-400/40">
+                <span className="px-1.5 py-0.5 text-[10px] rounded bg-orange-500/20 text-orange-300 border border-orange-400/40">
                   外国人適応中({p.importPenaltyWeeks}週)
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-400 mt-1">
-              {p.age}歳 / ポテンシャル: <span className="text-slate-200 font-semibold">{p.potential} (上限 {getPotentialCap(p.potential)})</span> / 年俸:{' '}
-              <span className="font-mono text-slate-200">{p.salaryPerYear.toLocaleString()} Cr</span> (残{p.contractYearsLeft}年) / 疲労:{' '}
-              <span className={p.fatigue > 60 ? 'text-rose-400 font-bold' : 'text-emerald-300'}>
-                {p.fatigue}/100
-              </span>{' '}
-              ({p.condition})
-            </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onSelectGrindPlayer(p.id)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer ${
-                isGrindTarget
-                  ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold'
-                  : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-500'
-              }`}
-            >
-              {isGrindTarget ? '特訓対象中' : '特訓対象にする'}
-            </button>
-            {!isStarter && onSwapStarter && (
-              <button
-                type="button"
-                onClick={() => onSwapStarter(p.id, p.primaryRole)}
-                className="px-2.5 py-1 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white cursor-pointer"
-              >
-                {p.primaryRole} スタメン起用
-              </button>
-            )}
-            {isGrindTarget && onSelectGrindChamp && (
-              <select
-                value={selectedGrindChampId ?? ''}
-                onChange={(e) => onSelectGrindChamp(e.target.value)}
-                className="px-2 py-1 rounded-lg text-xs bg-slate-950 border border-amber-400/50 text-amber-200"
-              >
-                <option value="">自動選択（未熟練優先）</option>
-                {getChampionsForRole(p.primaryRole).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {(p.retiringThisYear || p.age >= 26) && onConvertToCoach && (
-              <button
-                type="button"
-                onClick={() => onConvertToCoach(p.id)}
-                className="px-2.5 py-1 rounded-lg text-xs font-medium bg-purple-600 hover:bg-purple-500 text-white cursor-pointer"
-              >
-                コーチ転身
-              </button>
-            )}
-            {p.retiringThisYear && onRetainPlayer && (
-              <button
-                type="button"
-                onClick={() => onRetainPlayer(p.id)}
-                className="px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white cursor-pointer"
-              >
-                現役引き留め
-              </button>
-            )}
-            {p.contractYearsLeft <= 1 && onRenewContract && (
-              <div className="inline-flex items-center gap-1">
-                <select
-                  value={renewYears}
-                  onChange={(e) => setRenewYears(Number(e.target.value))}
-                  className="px-1.5 py-1 rounded text-xs bg-slate-950 border border-teal-500/50 text-teal-200"
+          {/* 基本情報（数値のみ・縦並び） */}
+          <div className="text-[11px] text-slate-400 space-y-0.5 bg-slate-950/60 p-2 rounded-lg border border-slate-800/70">
+            <div className="flex justify-between">
+              <span>年齢 / POT</span>
+              <span className="text-slate-200 font-semibold">
+                {p.age}歳 / {p.potential} (上限{getPotentialCap(p.potential)})
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>年俸 / 契約</span>
+              <span className="font-mono text-slate-200">
+                {p.salaryPerYear.toLocaleString()} Cr (残{p.contractYearsLeft}年)
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span>疲労 / 体調</span>
+              <span className={p.fatigue > 60 ? 'text-rose-400 font-bold font-mono' : 'text-emerald-300 font-mono'}>
+                {p.fatigue}/100 ({p.condition})
+              </span>
+            </div>
+          </div>
+
+          {/* 6能力値（ゲージなし・縦リスト） */}
+          <div className="grid grid-cols-2 gap-1.5">
+            {(['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const).map((k) => {
+              const cap = getPotentialCap(p.potential);
+              const isCapped = p.stats[k] >= cap;
+              return (
+                <div
+                  key={k}
+                  className="bg-slate-950/80 rounded px-2 py-1 border border-slate-800/80 flex justify-between items-center text-[11px] font-mono"
                 >
-                  <option value={1}>1年</option>
-                  <option value={2}>2年</option>
-                  <option value={3}>3年</option>
-                </select>
-                <button
-                  type="button"
-                  onClick={() => onRenewContract(p.id, renewYears)}
-                  className="px-2.5 py-1 rounded-lg text-xs font-medium bg-teal-600 hover:bg-teal-500 text-white cursor-pointer"
-                >
-                  契約更新
-                </button>
-              </div>
-            )}
-            {teachCoaches.length > 0 && onTeachTrait && (
-              <button
-                type="button"
-                onClick={() => onTeachTrait(teachCoaches[0].id, p.id)}
-                className="px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
-                title={`${teachCoaches[0].name} から【${teachCoaches[0].teachableTrait}】を伝授 (コマンド1消費)`}
-              >
-                特能伝授: {teachCoaches[0].teachableTrait}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* 疲労度ゲージ */}
-        <div className="mt-2.5 flex items-center gap-3">
-          <span className="text-[11px] text-slate-400 shrink-0">疲労度:</span>
-          <div className="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all ${
-                p.fatigue > 80
-                  ? 'bg-rose-500'
-                  : p.fatigue > 60
-                  ? 'bg-amber-400'
-                  : 'bg-emerald-400'
-              }`}
-              style={{ width: `${Math.min(100, p.fatigue)}%` }}
-            />
-          </div>
-          <span className="text-[11px] font-mono text-slate-300 w-16 text-right">
-            {p.fatigue}/100
-          </span>
-        </div>
-
-        {/* 6能力値バー */}
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-3">
-          {(['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const).map((k) => {
-            const cap = getPotentialCap(p.potential);
-            const isCapped = p.stats[k] >= cap;
-            return (
-              <div key={k} className="bg-slate-950/70 rounded-lg p-2 border border-slate-800/80">
-                <div className="flex justify-between text-[11px] font-mono">
                   <span className="text-slate-400">{k}</span>
                   <span className={isCapped ? 'text-emerald-300 font-bold' : 'text-slate-100 font-bold'}>
-                    {p.stats[k]}{isCapped ? ' MAX' : ''}
+                    {p.stats[k]}{isCapped ? '*' : ''}
                   </span>
                 </div>
-                <div className="w-full h-1.5 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${isCapped ? 'bg-emerald-400' : 'bg-amber-400'}`}
-                    style={{ width: `${Math.min(100, (p.stats[k] / 999) * 100)}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* 特殊能力 */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {p.traits.goldTraits.map((t) => (
-            <span key={t} className="px-2 py-0.5 text-[11px] rounded bg-amber-500/20 text-amber-300 border border-amber-400/50 font-semibold">
-              👑 {t}
-            </span>
-          ))}
-          {p.traits.blueTraits.map((t) => (
-            <span key={t} className="px-2 py-0.5 text-[11px] rounded bg-sky-500/15 text-sky-300 border border-sky-500/40">
-              🔷 {t}
-            </span>
-          ))}
-          {p.traits.redTraits.map((t) => (
-            <span key={t} className="px-2 py-0.5 text-[11px] rounded bg-rose-500/15 text-rose-300 border border-rose-500/40">
-              🟥 {t}
-            </span>
-          ))}
-        </div>
-
-        {/* チャンピオン熟練度 */}
-        {masteryList.length > 0 && (
-          <div className="mt-2.5 flex flex-wrap gap-1.5 pt-2 border-t border-slate-800/70">
-            {masteryList.map((m) => {
-              const champ = CHAMPION_MAP[m.championId];
-              if (!champ) return null;
-              const mb = getMasteryBadge(m.rank);
-              return (
-                <span
-                  key={m.championId}
-                  className={`px-2 py-0.5 text-[11px] rounded border ${mb.cls}`}
-                >
-                  {champ.name} [{mb.label}]
-                </span>
               );
             })}
           </div>
-        )}
+
+          {/* 特殊能力 */}
+          <div className="flex flex-wrap gap-1">
+            {p.traits.goldTraits.map((t) => (
+              <span key={t} className="px-1.5 py-0.5 text-[10px] rounded bg-amber-500/20 text-amber-300 border border-amber-400/50 font-semibold">
+                👑 {t}
+              </span>
+            ))}
+            {p.traits.blueTraits.map((t) => (
+              <span key={t} className="px-1.5 py-0.5 text-[10px] rounded bg-sky-500/15 text-sky-300 border border-sky-500/40">
+                🔷 {t}
+              </span>
+            ))}
+            {p.traits.redTraits.map((t) => (
+              <span key={t} className="px-1.5 py-0.5 text-[10px] rounded bg-rose-500/15 text-rose-300 border border-rose-500/40">
+                🟥 {t}
+              </span>
+            ))}
+          </div>
+
+          {/* チャンピオン熟練度 */}
+          {masteryList.length > 0 && (
+            <div className="flex flex-wrap gap-1 pt-2 border-t border-slate-800/70">
+              {masteryList.map((m) => {
+                const champ = CHAMPION_MAP[m.championId];
+                if (!champ) return null;
+                const mb = getMasteryBadge(m.rank);
+                return (
+                  <span
+                    key={m.championId}
+                    className={`px-1.5 py-0.5 text-[10px] rounded border ${mb.cls}`}
+                  >
+                    {champ.name} [{mb.label}]
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* アクションボタン群 */}
+        <div className="flex flex-col gap-1.5 pt-2 border-t border-slate-800/70">
+          <button
+            type="button"
+            onClick={() => onSelectGrindPlayer(p.id)}
+            className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+              isGrindTarget
+                ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold'
+                : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-500'
+            }`}
+          >
+            {isGrindTarget ? '特訓対象中' : '特訓対象にする'}
+          </button>
+          {isGrindTarget && onSelectGrindChamp && (
+            <select
+              value={selectedGrindChampId ?? ''}
+              onChange={(e) => onSelectGrindChamp(e.target.value)}
+              className="w-full px-2 py-1 rounded-lg text-xs bg-slate-950 border border-amber-400/50 text-amber-200"
+            >
+              <option value="">自動選択（未熟練優先）</option>
+              {getChampionsForRole(p.primaryRole).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {!isStarter && onSwapStarter && (
+            <button
+              type="button"
+              onClick={() => onSwapStarter(p.id, p.primaryRole)}
+              className="w-full px-2.5 py-1.5 rounded-lg text-xs font-medium bg-sky-600 hover:bg-sky-500 text-white cursor-pointer"
+            >
+              {p.primaryRole} スタメン起用
+            </button>
+          )}
+          {(p.retiringThisYear || p.age >= 26) && onConvertToCoach && (
+            <button
+              type="button"
+              onClick={() => onConvertToCoach(p.id)}
+              className="w-full px-2.5 py-1.5 rounded-lg text-xs font-medium bg-purple-600 hover:bg-purple-500 text-white cursor-pointer"
+            >
+              コーチ転身
+            </button>
+          )}
+          {p.retiringThisYear && onRetainPlayer && (
+            <button
+              type="button"
+              onClick={() => onRetainPlayer(p.id)}
+              className="w-full px-2.5 py-1.5 rounded-lg text-xs font-medium bg-amber-600 hover:bg-amber-500 text-white cursor-pointer"
+            >
+              現役引き留め
+            </button>
+          )}
+          {p.contractYearsLeft <= 1 && onRenewContract && (
+            <div className="flex items-center gap-1">
+              <select
+                value={renewYears}
+                onChange={(e) => setRenewYears(Number(e.target.value))}
+                className="px-1.5 py-1 rounded text-xs bg-slate-950 border border-teal-500/50 text-teal-200"
+              >
+                <option value={1}>1年</option>
+                <option value={2}>2年</option>
+                <option value={3}>3年</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => onRenewContract(p.id, renewYears)}
+                className="flex-1 px-2.5 py-1 rounded-lg text-xs font-medium bg-teal-600 hover:bg-teal-500 text-white cursor-pointer"
+              >
+                契約更新
+              </button>
+            </div>
+          )}
+          {teachCoaches.length > 0 && onTeachTrait && (
+            <button
+              type="button"
+              onClick={() => onTeachTrait(teachCoaches[0].id, p.id)}
+              className="w-full px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+              title={`${teachCoaches[0].name} から【${teachCoaches[0].teachableTrait}】を伝授 (コマンド1消費)`}
+            >
+              特能伝授: {teachCoaches[0].teachableTrait}
+            </button>
+          )}
+        </div>
       </div>
     );
   };
@@ -282,10 +275,10 @@ export default function RosterPanel({
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-bold text-white">スタメン ロスター (5名)</h2>
         <span className="text-xs text-slate-400">
-          外国人枠はスタメン最大2名まで
+          外国人枠はスタメン最大2名まで（数値横の * はポテンシャル上限到達）
         </span>
       </div>
-      <div className="space-y-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
         {ROLES.map((r) => {
           const p = players[club.starterIds[r]];
           return p ? renderPlayerCard(p, r, true) : null;
@@ -295,10 +288,12 @@ export default function RosterPanel({
       {club.subIds.length > 0 && (
         <div className="pt-4 space-y-3">
           <h2 className="text-lg font-bold text-white">控えメンバー ({club.subIds.length}名)</h2>
-          {club.subIds.map((id) => {
-            const p = players[id];
-            return p ? renderPlayerCard(p, `SUB (${p.primaryRole})`, false) : null;
-          })}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            {club.subIds.map((id) => {
+              const p = players[id];
+              return p ? renderPlayerCard(p, `SUB (${p.primaryRole})`, false) : null;
+            })}
+          </div>
         </div>
       )}
     </div>
