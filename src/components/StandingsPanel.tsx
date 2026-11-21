@@ -131,7 +131,9 @@ export default function StandingsPanel({
   const renderDomesticBracket = () => {
     const sf1 = domesticPlayoffMatches.find((m) => m.competitionName.includes('SF1'));
     const sf2 = domesticPlayoffMatches.find((m) => m.competitionName.includes('SF2'));
-    const final = domesticPlayoffMatches.find((m) => m.competitionName.includes('決勝'));
+    const final = domesticPlayoffMatches.find(
+      (m) => m.competitionName.includes('決勝') && !m.competitionName.includes('準決勝')
+    );
     const champ = final?.isCompleted && final.winnerClubId ? clubs[final.winnerClubId] : null;
 
     return (
