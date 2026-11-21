@@ -212,6 +212,7 @@ export type RegionCategory = 'MAJOR' | 'MINOR';
 export type LeagueFormatType =
   | 'BO3_DOUBLE_RR'
   | 'BO3_2GROUP_SINGLE_RR'
+  | 'BO3_2GROUP_DOUBLE_RR'
   | 'BO3_2STAGE_UPPER_LOWER'
   | 'BO1_DOUBLE_RR'
   | 'BO1_TRIPLE_RR'

@@ -25,13 +25,70 @@ export default function StandingsPanel({
   const [selectedRegion, setSelectedRegion] = useState<RegionId>(playerRegionId);
   const [selectedTier, setSelectedTier] = useState<1 | 2 | 3>(playerClub.tier);
 
-  const filteredClubs = Object.values(clubs)
-    .filter((c) => c.regionId === selectedRegion && c.tier === selectedTier)
-    .sort((a, b) => {
+  const rawTierClubs = Object.values(clubs).filter(
+    (c) => c.regionId === selectedRegion && c.tier === selectedTier
+  );
+
+  const sortClubs = (list: Club[]) =>
+    [...list].sort((a, b) => {
       if (b.splitWins !== a.splitWins) return b.splitWins - a.splitWins;
       if (b.splitGameDiff !== a.splitGameDiff) return b.splitGameDiff - a.splitGameDiff;
       return b.championshipPoints - a.championshipPoints;
     });
+
+  const regionCfg = REGIONS[selectedRegion];
+  const activeFormat =
+    currentWeek <= 16
+      ? regionCfg.splitFormats.split1
+      : currentWeek <= 32
+      ? regionCfg.splitFormats.split2
+      : regionCfg.splitFormats.split3;
+
+  // フォーマットに応じたグループ分割（Group A/B、North/South、登竜門/涅槃、スイスなど）
+  const standingGroups: { title: string; list: Club[]; isSwiss?: boolean }[] = (() => {
+    if (rawTierClubs.length === 0) return [];
+    const mid = Math.ceil(rawTierClubs.length / 2);
+
+    if (
+      activeFormat === 'BO3_2GROUP_SINGLE_RR' ||
+      activeFormat === 'BO3_2GROUP_DOUBLE_RR' ||
+      activeFormat === 'BO3_GSL'
+    ) {
+      return [
+        { title: 'Group A', list: sortClubs(rawTierClubs.slice(0, mid)) },
+        { title: 'Group B', list: sortClubs(rawTierClubs.slice(mid)) },
+      ];
+    }
+
+    if (activeFormat === 'BO3_2DIV_INTERLEAGUE') {
+      return [
+        { title: 'North Division', list: sortClubs(rawTierClubs.slice(0, mid)) },
+        { title: 'South Division', list: sortClubs(rawTierClubs.slice(mid)) },
+      ];
+    }
+
+    if (activeFormat === 'BO3_2STAGE_UPPER_LOWER') {
+      const isStage2 = (currentWeek >= 22 && currentWeek <= 28) || (currentWeek >= 36 && currentWeek <= 40);
+      if (isStage2) {
+        const sortedAll = sortClubs(rawTierClubs);
+        const upperCut = Math.max(2, Math.ceil(sortedAll.length * 0.57));
+        return [
+          { title: '登竜門グループ（上位組）', list: sortedAll.slice(0, upperCut) },
+          { title: '涅槃グループ（下位組）', list: sortedAll.slice(upperCut) },
+        ];
+      }
+      return [
+        { title: 'Stage 1 — Group A', list: sortClubs(rawTierClubs.slice(0, mid)) },
+        { title: 'Stage 1 — Group B', list: sortClubs(rawTierClubs.slice(mid)) },
+      ];
+    }
+
+    if (activeFormat === 'BO3_SWISS') {
+      return [{ title: 'スイスステージ（3勝突破 / 3敗脱落）', list: sortClubs(rawTierClubs), isSwiss: true }];
+    }
+
+    return [{ title: '総合順位表', list: sortClubs(rawTierClubs) }];
+  })();
 
   // 現在進行中のフェーズ・Splitに属するトーナメント試合のみ抽出（終了したら消える）
   const activeWeekRange: [number, number] | null =
@@ -264,67 +321,96 @@ export default function StandingsPanel({
       </div>
 
       <div className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-          <h3 className="font-bold text-white text-sm">
-            {REGIONS[selectedRegion].fullName} — Tier {selectedTier}
-          </h3>
-          {REGIONS[selectedRegion].isAlwaysHardFearless && (
+        <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h3 className="font-bold text-white text-sm">
+              {regionCfg.fullName} — Tier {selectedTier}
+            </h3>
+            <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
+              {activeFormat}
+            </span>
+          </div>
+          {regionCfg.isAlwaysHardFearless && (
             <span className="text-[11px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40">
               常時ハードフィアレス
             </span>
           )}
         </div>
 
-        {filteredClubs.length === 0 ? (
+        {rawTierClubs.length === 0 ? (
           <p className="p-6 text-center text-xs text-slate-500">
             このリージョンの Tier {selectedTier} クラブデータはありません。
           </p>
         ) : (
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-950 text-slate-400 font-mono">
-              <tr>
-                <th className="py-2.5 px-4">#</th>
-                <th className="py-2.5 px-4">クラブ</th>
-                <th className="py-2.5 px-4 text-right">勝</th>
-                <th className="py-2.5 px-4 text-right">敗</th>
-                <th className="py-2.5 px-4 text-right">得失</th>
-                <th className="py-2.5 px-4 text-right text-amber-300">CP</th>
-                <th className="py-2.5 px-4 text-right">クラブ格</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/70">
-              {filteredClubs.map((c, idx) => (
-                <tr
-                  key={c.id}
-                  className={
-                    c.id === playerClubId
-                      ? 'bg-amber-500/10 text-amber-200 font-semibold'
-                      : 'hover:bg-slate-800/40 text-slate-200'
-                  }
-                >
-                  <td className="py-2.5 px-4 font-mono">{idx + 1}</td>
-                  <td className="py-2.5 px-4">
-                    <span className="font-mono text-slate-400 mr-2">[{c.shortName}]</span>
-                    {c.name}
-                    {c.isAcademyTeam && (
-                      <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
-                        Academy
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-2.5 px-4 text-right font-mono">{c.splitWins}</td>
-                  <td className="py-2.5 px-4 text-right font-mono">{c.splitLosses}</td>
-                  <td className="py-2.5 px-4 text-right font-mono">
-                    {c.splitGameDiff > 0 ? `+${c.splitGameDiff}` : c.splitGameDiff}
-                  </td>
-                  <td className="py-2.5 px-4 text-right font-mono font-bold text-amber-300">
-                    {c.championshipPoints}
-                  </td>
-                  <td className="py-2.5 px-4 text-right font-mono">{c.clubPrestige}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="divide-y divide-slate-800">
+            {standingGroups.map((grp) => (
+              <div key={grp.title}>
+                {standingGroups.length > 1 || grp.isSwiss ? (
+                  <div className="px-4 py-2 bg-slate-950/60 text-xs font-bold text-amber-300 border-b border-slate-800/80">
+                    {grp.title}
+                  </div>
+                ) : null}
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-950 text-slate-400 font-mono">
+                    <tr>
+                      <th className="py-2.5 px-4">#</th>
+                      <th className="py-2.5 px-4">クラブ</th>
+                      <th className="py-2.5 px-4 text-right">勝</th>
+                      <th className="py-2.5 px-4 text-right">敗</th>
+                      <th className="py-2.5 px-4 text-right">得失</th>
+                      <th className="py-2.5 px-4 text-right text-amber-300">CP</th>
+                      <th className="py-2.5 px-4 text-right">クラブ格</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/70">
+                    {grp.list.map((c, idx) => (
+                      <tr
+                        key={c.id}
+                        className={
+                          c.id === playerClubId
+                            ? 'bg-amber-500/10 text-amber-200 font-semibold'
+                            : 'hover:bg-slate-800/40 text-slate-200'
+                        }
+                      >
+                        <td className="py-2.5 px-4 font-mono">{idx + 1}</td>
+                        <td className="py-2.5 px-4">
+                          <span className="font-mono text-slate-400 mr-2">[{c.shortName}]</span>
+                          {c.name}
+                          {c.isAcademyTeam && (
+                            <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                              Academy
+                            </span>
+                          )}
+                          {grp.isSwiss && (
+                            <span
+                              className={`ml-2 text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                                c.splitWins >= 3
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : c.splitLosses >= 3
+                                  ? 'bg-rose-500/20 text-rose-300'
+                                  : 'bg-amber-500/15 text-amber-300'
+                              }`}
+                            >
+                              {c.splitWins >= 3 ? '突破' : c.splitLosses >= 3 ? '脱落' : '進行中'}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono">{c.splitWins}</td>
+                        <td className="py-2.5 px-4 text-right font-mono">{c.splitLosses}</td>
+                        <td className="py-2.5 px-4 text-right font-mono">
+                          {c.splitGameDiff > 0 ? `+${c.splitGameDiff}` : c.splitGameDiff}
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono font-bold text-amber-300">
+                          {c.championshipPoints}
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono">{c.clubPrestige}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ))}
+          </div>
         )}
       </div>
 

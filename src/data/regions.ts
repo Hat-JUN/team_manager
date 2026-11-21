@@ -15,7 +15,7 @@ export const REGIONS: Record<RegionId, RegionConfig> = {
     nationsUnionId: 'UNION_1',
     description: '2026年世界王者 IMP を擁する、王道マクロと鉄壁の運営を誇る最強格リージョン。',
     splitFormats: {
-      split1: 'BO3_2GROUP_SINGLE_RR',
+      split1: 'BO3_2GROUP_DOUBLE_RR',
       split2: 'BO3_DOUBLE_RR',
       split3: 'BO3_DOUBLE_RR',
     },

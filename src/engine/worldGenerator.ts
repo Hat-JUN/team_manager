@@ -269,40 +269,38 @@ function getTierOvrRange(tier: ClubTier, prestige: number, isMajor: boolean): [n
   return [625, 715];
 }
 
-function createRoundRobinPairs(clubs: Club[], rounds: number): [Club, Club][] {
+function createRoundRobinRounds(clubs: Club[], roundsCount: number): [Club, Club][][] {
   const list = [...clubs];
-  if (list.length % 2 === 1) {
-    // 奇数チームの場合はダミー(null)を挟んで各節1チーム休み
-  }
-  const pairs: [Club, Club][] = [];
   const n = list.length;
-  if (n < 2) return pairs;
+  if (n < 2) return [];
 
   const hasBye = n % 2 === 1;
   const arr: (Club | null)[] = hasBye ? [...list, null] : [...list];
   const m = arr.length;
+  const allRounds: [Club, Club][][] = [];
 
-  for (let r = 0; r < rounds; r++) {
+  for (let r = 0; r < roundsCount; r++) {
     const rotating = [...arr];
     for (let roundIdx = 0; roundIdx < m - 1; roundIdx++) {
+      const roundMatches: [Club, Club][] = [];
       for (let i = 0; i < m / 2; i++) {
         const c1 = rotating[i];
         const c2 = rotating[m - 1 - i];
         if (c1 && c2) {
-          if (r % 2 === 0) pairs.push([c1, c2]);
-          else pairs.push([c2, c1]);
+          if (r % 2 === 0) roundMatches.push([c1, c2]);
+          else roundMatches.push([c2, c1]);
         }
       }
-      // サークル回転 (0番固定、1..m-1を回す)
+      if (roundMatches.length > 0) allRounds.push(roundMatches);
       const last = rotating.pop()!;
       rotating.splice(1, 0, last);
     }
   }
-  return pairs;
+  return allRounds;
 }
 
-function mapPairsToWeeks(
-  pairs: [Club, Club][],
+function mapRoundsToWeeks(
+  rounds: [Club, Club][][],
   weekStart: number,
   weekEnd: number,
   competitionName: string,
@@ -310,23 +308,28 @@ function mapPairsToWeeks(
   format: SeriesFormat
 ): ScheduledMatch[] {
   const totalWeeks = Math.max(1, weekEnd - weekStart + 1);
-  return pairs.map(([home, away], idx) => {
-    const weekOffset = Math.floor((idx * totalWeeks) / Math.max(1, pairs.length));
-    return {
-      id: nextId('mat'),
-      week: Math.min(weekEnd, weekStart + weekOffset),
-      competitionName,
-      homeClubId: home.id,
-      awayClubId: away.id,
-      format,
-      isHardFearless,
-      isCompleted: false,
-    };
+  const matches: ScheduledMatch[] = [];
+  rounds.forEach((roundMatches, rIdx) => {
+    const weekOffset = Math.floor((rIdx * totalWeeks) / Math.max(1, rounds.length));
+    const week = Math.min(weekEnd, weekStart + weekOffset);
+    for (const [home, away] of roundMatches) {
+      matches.push({
+        id: nextId('mat'),
+        week,
+        competitionName,
+        homeClubId: home.id,
+        awayClubId: away.id,
+        format,
+        isHardFearless,
+        isCompleted: false,
+      });
+    }
   });
+  return matches;
 }
 
 /**
- * リージョン固有フォーマットに応じたスプリット日程を生成する
+ * リージョン固有フォーマットに応じたスプリット日程を生成する（節単位で均等配置）
  */
 export function generateSplitMatchesForLeague(
   clubs: Club[],
@@ -340,8 +343,8 @@ export function generateSplitMatchesForLeague(
   if (n < 2) return [];
 
   if (formatOrType === 'Bo1' || formatOrType === 'Bo3') {
-    const pairs = createRoundRobinPairs(clubs, 1);
-    return mapPairsToWeeks(pairs, weekStart, weekEnd, competitionName, isHardFearless, formatOrType);
+    const rounds = createRoundRobinRounds(clubs, 1);
+    return mapRoundsToWeeks(rounds, weekStart, weekEnd, competitionName, isHardFearless, formatOrType);
   }
 
   const mid = Math.ceil(n / 2);
@@ -350,71 +353,82 @@ export function generateSplitMatchesForLeague(
 
   switch (formatOrType) {
     case 'BO1_SINGLE_RR':
-      return mapPairsToWeeks(createRoundRobinPairs(clubs, 1), weekStart, weekEnd, competitionName, isHardFearless, 'Bo1');
+      return mapRoundsToWeeks(createRoundRobinRounds(clubs, 1), weekStart, weekEnd, competitionName, isHardFearless, 'Bo1');
     case 'BO1_DOUBLE_RR':
-      return mapPairsToWeeks(createRoundRobinPairs(clubs, 2), weekStart, weekEnd, competitionName, isHardFearless, 'Bo1');
+      return mapRoundsToWeeks(createRoundRobinRounds(clubs, 2), weekStart, weekEnd, competitionName, isHardFearless, 'Bo1');
     case 'BO1_TRIPLE_RR':
-      return mapPairsToWeeks(createRoundRobinPairs(clubs, 3), weekStart, weekEnd, competitionName, isHardFearless, 'Bo1');
+      return mapRoundsToWeeks(createRoundRobinRounds(clubs, 3), weekStart, weekEnd, competitionName, isHardFearless, 'Bo1');
     case 'BO3_SINGLE_RR':
-      return mapPairsToWeeks(createRoundRobinPairs(clubs, 1), weekStart, weekEnd, competitionName, isHardFearless, 'Bo3');
+      return mapRoundsToWeeks(createRoundRobinRounds(clubs, 1), weekStart, weekEnd, competitionName, isHardFearless, 'Bo3');
     case 'BO3_DOUBLE_RR':
-      return mapPairsToWeeks(createRoundRobinPairs(clubs, 2), weekStart, weekEnd, competitionName, isHardFearless, 'Bo3');
+      return mapRoundsToWeeks(createRoundRobinRounds(clubs, 2), weekStart, weekEnd, competitionName, isHardFearless, 'Bo3');
     case 'BO3_TRIPLE_RR':
-      return mapPairsToWeeks(createRoundRobinPairs(clubs, 3), weekStart, weekEnd, competitionName, isHardFearless, 'Bo3');
+      return mapRoundsToWeeks(createRoundRobinRounds(clubs, 3), weekStart, weekEnd, competitionName, isHardFearless, 'Bo3');
 
     case 'BO3_2GROUP_SINGLE_RR': {
-      const pA = createRoundRobinPairs(groupA, 1);
-      const pB = createRoundRobinPairs(groupB, 1);
+      const rA = createRoundRobinRounds(groupA, 1);
+      const rB = createRoundRobinRounds(groupB, 1);
       return [
-        ...mapPairsToWeeks(pA, weekStart, weekEnd, `${competitionName} [Group A]`, isHardFearless, 'Bo3'),
-        ...mapPairsToWeeks(pB, weekStart, weekEnd, `${competitionName} [Group B]`, isHardFearless, 'Bo3'),
+        ...mapRoundsToWeeks(rA, weekStart, weekEnd, `${competitionName} [Group A]`, isHardFearless, 'Bo3'),
+        ...mapRoundsToWeeks(rB, weekStart, weekEnd, `${competitionName} [Group B]`, isHardFearless, 'Bo3'),
+      ];
+    }
+
+    case 'BO3_2GROUP_DOUBLE_RR': {
+      const rA = createRoundRobinRounds(groupA, 2);
+      const rB = createRoundRobinRounds(groupB, 2);
+      return [
+        ...mapRoundsToWeeks(rA, weekStart, weekEnd, `${competitionName} [Group A]`, isHardFearless, 'Bo3'),
+        ...mapRoundsToWeeks(rB, weekStart, weekEnd, `${competitionName} [Group B]`, isHardFearless, 'Bo3'),
       ];
     }
 
     case 'BO3_2STAGE_UPPER_LOWER': {
-      // Stage 1: 前半週で2グループ総当たり（後半週は上位/下位再編）
       const stage1End = weekStart + Math.floor((weekEnd - weekStart) / 2);
-      const pA = createRoundRobinPairs(groupA, 1);
-      const pB = createRoundRobinPairs(groupB, 1);
+      const rA = createRoundRobinRounds(groupA, 1);
+      const rB = createRoundRobinRounds(groupB, 1);
       return [
-        ...mapPairsToWeeks(pA, weekStart, stage1End, `${competitionName} [Stage 1-A]`, isHardFearless, 'Bo3'),
-        ...mapPairsToWeeks(pB, weekStart, stage1End, `${competitionName} [Stage 1-B]`, isHardFearless, 'Bo3'),
+        ...mapRoundsToWeeks(rA, weekStart, stage1End, `${competitionName} [Stage 1-A]`, isHardFearless, 'Bo3'),
+        ...mapRoundsToWeeks(rB, weekStart, stage1End, `${competitionName} [Stage 1-B]`, isHardFearless, 'Bo3'),
       ];
     }
 
     case 'BO3_2DIV_INTERLEAGUE': {
-      // North/South 2地区制: 同地区2回 + 他地区1回
-      const divPairs: [Club, Club][] = [
-        ...createRoundRobinPairs(groupA, 2),
-        ...createRoundRobinPairs(groupB, 2),
-      ];
-      const interPairs: [Club, Club][] = [];
-      for (const a of groupA) {
-        for (const b of groupB) interPairs.push([a, b]);
+      // 前半週で地区内2回、後半週で地区間交流戦1回を配置して週負荷を均等化
+      const midWeek = weekStart + Math.floor((weekEnd - weekStart) * 0.6);
+      const rA = createRoundRobinRounds(groupA, 2);
+      const rB = createRoundRobinRounds(groupB, 2);
+      const interRounds: [Club, Club][][] = [];
+      for (let shift = 0; shift < Math.max(groupA.length, groupB.length); shift++) {
+        const round: [Club, Club][] = [];
+        for (let i = 0; i < groupA.length; i++) {
+          const b = groupB[(i + shift) % groupB.length];
+          if (b) round.push([groupA[i], b]);
+        }
+        if (round.length > 0) interRounds.push(round);
       }
       return [
-        ...mapPairsToWeeks(divPairs, weekStart, weekEnd, `${competitionName} [地区内]`, isHardFearless, 'Bo3'),
-        ...mapPairsToWeeks(interPairs, weekStart, weekEnd, `${competitionName} [交流戦]`, isHardFearless, 'Bo3'),
+        ...mapRoundsToWeeks(rA, weekStart, midWeek, `${competitionName} [North]`, isHardFearless, 'Bo3'),
+        ...mapRoundsToWeeks(rB, weekStart, midWeek, `${competitionName} [South]`, isHardFearless, 'Bo3'),
+        ...mapRoundsToWeeks(interRounds, Math.min(weekEnd, midWeek + 1), weekEnd, `${competitionName} [交流戦]`, isHardFearless, 'Bo3'),
       ];
     }
 
     case 'BO3_GSL': {
-      // 4チーム×2グループ GSL風
-      const pA = createRoundRobinPairs(groupA, 1);
-      const pB = createRoundRobinPairs(groupB, 1);
+      const rA = createRoundRobinRounds(groupA, 1);
+      const rB = createRoundRobinRounds(groupB, 1);
       return [
-        ...mapPairsToWeeks(pA, weekStart, weekEnd, `${competitionName} [GSL Group A]`, isHardFearless, 'Bo3'),
-        ...mapPairsToWeeks(pB, weekStart, weekEnd, `${competitionName} [GSL Group B]`, isHardFearless, 'Bo3'),
+        ...mapRoundsToWeeks(rA, weekStart, weekEnd, `${competitionName} [GSL Group A]`, isHardFearless, 'Bo3'),
+        ...mapRoundsToWeeks(rB, weekStart, weekEnd, `${competitionName} [GSL Group B]`, isHardFearless, 'Bo3'),
       ];
     }
 
     case 'BO3_SWISS': {
-      // スイスステージ第1節（以降は成績に応じて毎週マッチング）
       const round1: [Club, Club][] = [];
       for (let i = 0; i < Math.floor(n / 2); i++) {
         round1.push([clubs[i * 2], clubs[i * 2 + 1]]);
       }
-      return mapPairsToWeeks(round1, weekStart, weekStart, `${competitionName} [Swiss R1]`, isHardFearless, 'Bo3');
+      return mapRoundsToWeeks([round1], weekStart, weekStart, `${competitionName} [Swiss R1]`, isHardFearless, 'Bo3');
     }
   }
 }
