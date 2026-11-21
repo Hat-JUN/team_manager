@@ -799,6 +799,7 @@ export function advanceWeek(state: GameState): GameState {
   let finalSchedule = nextSchedule;
   let nextTournamentHistory = state.tournamentHistory;
   let nextPatch = state.currentPatch;
+  let nextBonuses = state.internationalBonuses;
 
   if (state.currentWeek < 52) {
     const intermediate: GameState = {
@@ -813,6 +814,7 @@ export function advanceWeek(state: GameState): GameState {
     finalSchedule = transitioned.schedule;
     nextTournamentHistory = transitioned.tournamentHistory;
     nextPatch = transitioned.currentPatch;
+    nextBonuses = transitioned.internationalBonuses;
     logs.splice(0, logs.length, ...transitioned.newsLog);
   } else {
     // 財務決算：資金0未満で破産ゲームオーバー
@@ -939,6 +941,7 @@ export function advanceWeek(state: GameState): GameState {
     availableStaffIds: nextAvailStaff,
     availableSponsorOffers: nextSponsorOffers,
     currentPatch: nextPatch,
+    internationalBonuses: nextBonuses,
     schedule: finalSchedule,
     tournamentHistory: nextTournamentHistory,
     newsLog: logs.slice(0, 60),

@@ -341,6 +341,13 @@ export interface TournamentRecord {
   playerResultLabel?: string;
 }
 
+export interface InternationalBonuses {
+  msiExemptMajorRegions: RegionId[];
+  msiExemptMinorRegions: RegionId[];
+  worldsExtraMajorRegions: RegionId[];
+  worldsExtraMinorRegions: RegionId[];
+}
+
 // ============================================================================
 // ゲーム全体状態 (セーブデータルート)
 // ============================================================================
@@ -361,6 +368,7 @@ export interface GameState {
   availableStaffIds: string[];
   availableSponsorOffers?: SponsorContract[];
   currentPatch?: PatchMeta;
+  internationalBonuses?: InternationalBonuses;
   schedule: ScheduledMatch[];
   tournamentHistory?: TournamentRecord[];
   /** 年間ログ・ニュース */

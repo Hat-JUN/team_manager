@@ -260,8 +260,15 @@ export function processSeasonTransitions(
   }
 
   // ========================================================================
-  // W12終了 -> W13: Spring Clash (12チーム: Split 1 プレイオフ王者が自動出場)
+  // W12終了 -> W13: Spring Clash (12チーム: 3STEP制)
   // ========================================================================
+  let nextBonuses = state.internationalBonuses ?? {
+    msiExemptMajorRegions: [],
+    msiExemptMinorRegions: [],
+    worldsExtraMajorRegions: [],
+    worldsExtraMinorRegions: [],
+  };
+
   if (completedWeek === 12) {
     const sp1Final = nextSchedule.find(
       (m) => m.week === 12 && m.competitionName.includes('Split 1 プレイオフ決勝') && m.isCompleted
@@ -279,20 +286,37 @@ export function processSeasonTransitions(
     }
     const playerInClash = champions.some((c) => c.id === pClub.id);
     if (playerInClash) {
-      const opp = champions.find((c) => c.id !== pClub.id) ?? champions[0];
-      nextSchedule.push(
-        makeMatch(13, 'Spring Clash - グループ戦', pClub.id, opp.id, 'Bo3', false),
-        makeMatch(15, 'Spring Clash - プレイオフ (Bo5)', pClub.id, champions[1]?.id ?? opp.id, 'Bo5', true)
-      );
-      logs.unshift({
-        week: 13,
-        year: state.year,
-        message: `🌍 ${pClub.name} が春国際大会『Spring Clash』へ出場します！`,
-        type: 'AWARD',
-      });
+      const opp1 = champions.find((c) => c.id !== pClub.id) ?? champions[0];
+      const opp2 = champions.find((c) => c.id !== pClub.id && c.id !== opp1.id) ?? opp1;
+      if (region.category === 'MINOR') {
+        nextSchedule.push(
+          makeMatch(13, 'Spring Clash STEP1 プレイイン (Bo1)', pClub.id, opp1.id, 'Bo1', false),
+          makeMatch(13, 'Spring Clash STEP1 プレイイン第2戦 (Bo1)', pClub.id, opp2.id, 'Bo1', false)
+        );
+        logs.unshift({
+          week: 13,
+          year: state.year,
+          message: `🌍 ${pClub.name} が『Spring Clash』STEP1 プレイインへ出場！上位2枠でメイン＆MSI免除権獲得！`,
+          type: 'AWARD',
+        });
+      } else {
+        nextSchedule.push(
+          makeMatch(14, 'Spring Clash STEP2 メイングループ第1戦 (Bo3)', pClub.id, opp1.id, 'Bo3', false),
+          makeMatch(14, 'Spring Clash STEP2 メイングループ第2戦 (Bo3)', pClub.id, opp2.id, 'Bo3', false)
+        );
+        logs.unshift({
+          week: 13,
+          year: state.year,
+          message: `🌍 ${pClub.name}（メジャー王者）が『Spring Clash』STEP2 メイングループへ直行します！`,
+          type: 'AWARD',
+        });
+      }
     } else {
       const rec = simulateBackgroundTournament('Spring Clash', state.year, champions, state, true);
       nextHistory.unshift(rec);
+      const majorRegions = champions.filter((c) => REGIONS[c.regionId].category === 'MAJOR').slice(0, 2).map((c) => c.regionId);
+      const minorRegions = champions.filter((c) => REGIONS[c.regionId].category === 'MINOR').slice(0, 2).map((c) => c.regionId);
+      nextBonuses = { ...nextBonuses, msiExemptMajorRegions: majorRegions, msiExemptMinorRegions: minorRegions };
       logs.unshift({
         week: 13,
         year: state.year,
@@ -302,26 +326,79 @@ export function processSeasonTransitions(
     }
   }
 
+  // W13終了 -> W14: Spring Clash マイナープレイイン突破判定
+  if (completedWeek === 13) {
+    const piMatches = nextSchedule.filter(
+      (m) => m.week === 13 && m.competitionName.includes('Spring Clash STEP1') && m.isCompleted && (m.homeClubId === pClub.id || m.awayClubId === pClub.id)
+    );
+    if (piMatches.length > 0) {
+      const wins = piMatches.filter((m) => m.winnerClubId === pClub.id).length;
+      if (wins >= 1) {
+        const opp = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId) ?? pClub;
+        nextSchedule.push(
+          makeMatch(14, 'Spring Clash STEP2 メイングループ第1戦 (Bo3)', pClub.id, opp.id, 'Bo3', false),
+          makeMatch(14, 'Spring Clash STEP2 メイングループ第2戦 (Bo3)', pClub.id, opp.id, 'Bo3', false)
+        );
+        if (!nextBonuses.msiExemptMinorRegions.includes(pClub.regionId)) {
+          nextBonuses = { ...nextBonuses, msiExemptMinorRegions: [...nextBonuses.msiExemptMinorRegions, pClub.regionId] };
+        }
+        logs.unshift({
+          week: 14,
+          year: state.year,
+          message: `🎉 ${pClub.name} がプレイイン突破！メイングループ進出＆自地域にMSIプレイイン免除権をもたらしました！`,
+          type: 'AWARD',
+        });
+      } else {
+        logs.unshift({ week: 14, year: state.year, message: `😢 ${pClub.name} は Spring Clash プレイインで敗退しました。`, type: 'INFO' });
+      }
+    }
+  }
+
+  // W14終了 -> W15: Spring Clash STEP3 プレイオフ (4チームDE Bo5)
+  if (completedWeek === 14) {
+    const grpMatches = nextSchedule.filter(
+      (m) => m.week === 14 && m.competitionName.includes('Spring Clash STEP2') && m.isCompleted && (m.homeClubId === pClub.id || m.awayClubId === pClub.id)
+    );
+    if (grpMatches.length > 0) {
+      const wins = grpMatches.filter((m) => m.winnerClubId === pClub.id).length;
+      if (wins >= 1) {
+        const opp = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId) ?? pClub;
+        nextSchedule.push(makeMatch(15, 'Spring Clash STEP3 プレイオフ準決勝 (Bo5)', pClub.id, opp.id, 'Bo5', true));
+      } else {
+        logs.unshift({ week: 15, year: state.year, message: `😢 ${pClub.name} は Spring Clash メイングループで敗退しました。`, type: 'INFO' });
+      }
+    }
+  }
+
+  // W15終了 -> W16: Spring Clash 決勝 (Bo5) & 勝利でMSI第2シード免除権確定
+  if (completedWeek === 15) {
+    const sf = nextSchedule.find((m) => m.week === 15 && m.competitionName.includes('Spring Clash STEP3') && m.isCompleted);
+    if (sf?.winnerClubId === pClub.id) {
+      const opp = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId && c.id !== sf.awayClubId) ?? pClub;
+      nextSchedule.push(makeMatch(16, 'Spring Clash 決勝 (Bo5)', pClub.id, opp.id, 'Bo5', true));
+      if (region.category === 'MAJOR' && !nextBonuses.msiExemptMajorRegions.includes(pClub.regionId)) {
+        nextBonuses = { ...nextBonuses, msiExemptMajorRegions: [...nextBonuses.msiExemptMajorRegions, pClub.regionId] };
+      }
+    }
+  }
+
   // ========================================================================
   // W16終了 -> W17: Split 2 開幕 (Spring Clash 賞金精算 & Split 1 CP 付与)
   // ========================================================================
   if (completedWeek === 16) {
-    const clashPo = nextSchedule.find(
-      (m) => m.week === 15 && m.competitionName.includes('Spring Clash') && m.isCompleted
-    );
-    if (clashPo && (clashPo.homeClubId === pClub.id || clashPo.awayClubId === pClub.id)) {
-      const prize = clashPo.winnerClubId === pClub.id ? 40000 : 20000;
+    const clashFinal = nextSchedule.find((m) => m.week === 16 && m.competitionName.includes('Spring Clash 決勝') && m.isCompleted);
+    const clashSf = nextSchedule.find((m) => m.week === 15 && m.competitionName.includes('Spring Clash STEP3') && m.isCompleted);
+    if (clashFinal && (clashFinal.homeClubId === pClub.id || clashFinal.awayClubId === pClub.id)) {
+      const prize = clashFinal.winnerClubId === pClub.id ? 40000 : 25000;
       nextClubs[pClub.id] = {
         ...nextClubs[pClub.id],
         funds: nextClubs[pClub.id].funds + prize,
-        fanPopularity: Math.min(999, nextClubs[pClub.id].fanPopularity + (clashPo.winnerClubId === pClub.id ? 45 : 20)),
+        fanPopularity: Math.min(999, nextClubs[pClub.id].fanPopularity + (clashFinal.winnerClubId === pClub.id ? 50 : 30)),
       };
-      logs.unshift({
-        week: 16,
-        year: state.year,
-        message: `💰 Spring Clash 賞金 +${prize.toLocaleString()} Cr を獲得しました！`,
-        type: 'FINANCE',
-      });
+      logs.unshift({ week: 16, year: state.year, message: `💰 Spring Clash 賞金 +${prize.toLocaleString()} Cr を獲得！`, type: 'FINANCE' });
+    } else if (clashSf && (clashSf.homeClubId === pClub.id || clashSf.awayClubId === pClub.id)) {
+      nextClubs[pClub.id] = { ...nextClubs[pClub.id], funds: nextClubs[pClub.id].funds + 15000 };
+      logs.unshift({ week: 16, year: state.year, message: `💰 Spring Clash ベスト4賞金 +15,000 Cr を獲得！`, type: 'FINANCE' });
     }
     const sp1Bonus = [100, 70, 50, 35, 25, 18, 12, 8];
     for (const rid of regionIds) {
@@ -359,13 +436,15 @@ export function processSeasonTransitions(
   }
 
   // ========================================================================
-  // W28終了 -> W29: MSI (18チーム: Split 2 プレイオフ優勝・準優勝が出場)
+  // W28終了 -> W29: MSI (18チーム: 3STEP制・Spring Clash免除権連動)
   // ========================================================================
   if (completedWeek === 28) {
     const sp2Final = nextSchedule.find(
       (m) => m.week === 27 && m.competitionName.includes('Split 2 プレイオフ決勝') && m.isCompleted
     );
     const msiTeams: Club[] = [];
+    let playerSeedRank: 1 | 2 = 1;
+
     for (const rid of regionIds) {
       const reg = REGIONS[rid];
       const t1 = getSortedClubs(
@@ -376,29 +455,54 @@ export function processSeasonTransitions(
         const loserId = sp2Final.winnerClubId === sp2Final.homeClubId ? sp2Final.awayClubId : sp2Final.homeClubId;
         const seed2 = nextClubs[loserId];
         if (seed1) msiTeams.push(seed1);
-        if (reg.category === 'MAJOR' && seed2 && seed2.id !== seed1?.id) msiTeams.push(seed2);
+        if (reg.category === 'MAJOR' && seed2 && seed2.id !== seed1?.id) {
+          msiTeams.push(seed2);
+          if (seed2.id === pClub.id) playerSeedRank = 2;
+        }
       } else {
         if (t1[0]) msiTeams.push(t1[0]);
         if (reg.category === 'MAJOR' && t1[1]) msiTeams.push(t1[1]);
       }
     }
+
     const playerInMsi = msiTeams.some((c) => c.id === pClub.id);
     if (playerInMsi) {
       const opp1 = msiTeams.find((c) => c.id !== pClub.id) ?? msiTeams[0];
       const opp2 = msiTeams.find((c) => c.id !== pClub.id && c.id !== opp1.id) ?? opp1;
-      nextSchedule.push(
-        makeMatch(29, 'MSI - スイスステージ', pClub.id, opp1.id, 'Bo3', false),
-        makeMatch(31, 'MSI - ノックアウト (Bo5)', pClub.id, opp2.id, 'Bo5', true)
-      );
-      logs.unshift({
-        week: 29,
-        year: state.year,
-        message: `🏆 ${pClub.name} が夏国際大会『MSI』へ進出！ベスト8以上で賞金獲得！`,
-        type: 'AWARD',
-      });
+      const isDirectSwiss =
+        (region.category === 'MAJOR' &&
+          (playerSeedRank === 1 || nextBonuses.msiExemptMajorRegions.includes(pClub.regionId))) ||
+        (region.category === 'MINOR' && nextBonuses.msiExemptMinorRegions.includes(pClub.regionId));
+
+      if (isDirectSwiss) {
+        nextSchedule.push(
+          makeMatch(30, 'MSI STEP2 メイン・スイス第1戦 (Bo1)', pClub.id, opp1.id, 'Bo1', false),
+          makeMatch(30, 'MSI STEP2 メイン・スイス突破戦 (Bo3)', pClub.id, opp2.id, 'Bo3', false)
+        );
+        logs.unshift({
+          week: 29,
+          year: state.year,
+          message: `🏆 ${pClub.name} はプレイイン免除で『MSI』STEP2 メイン・スイスステージへ直行！`,
+          type: 'AWARD',
+        });
+      } else {
+        nextSchedule.push(
+          makeMatch(29, 'MSI STEP1 プレイイン第1戦 (Bo1)', pClub.id, opp1.id, 'Bo1', false),
+          makeMatch(29, 'MSI STEP1 プレイイン第2戦 (Bo1)', pClub.id, opp2.id, 'Bo1', false)
+        );
+        logs.unshift({
+          week: 29,
+          year: state.year,
+          message: `🌍 ${pClub.name} が『MSI』STEP1 プレイインから出場します（上位6枠でスイス突破）！`,
+          type: 'AWARD',
+        });
+      }
     } else {
       const rec = simulateBackgroundTournament('MSI', state.year, msiTeams, state, true);
       nextHistory.unshift(rec);
+      const majors = msiTeams.filter((c) => REGIONS[c.regionId].category === 'MAJOR').slice(0, 2).map((c) => c.regionId);
+      const minors = msiTeams.filter((c) => REGIONS[c.regionId].category === 'MINOR').slice(0, 2).map((c) => c.regionId);
+      nextBonuses = { ...nextBonuses, worldsExtraMajorRegions: majors, worldsExtraMinorRegions: minors };
       logs.unshift({
         week: 29,
         year: state.year,
@@ -408,26 +512,66 @@ export function processSeasonTransitions(
     }
   }
 
+  // W29終了 -> W30: MSI プレイイン突破判定
+  if (completedWeek === 29) {
+    const pi = nextSchedule.filter((m) => m.week === 29 && m.competitionName.includes('MSI STEP1') && m.isCompleted && (m.homeClubId === pClub.id || m.awayClubId === pClub.id));
+    if (pi.length > 0) {
+      if (pi.some((m) => m.winnerClubId === pClub.id)) {
+        const opp = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId) ?? pClub;
+        nextSchedule.push(
+          makeMatch(30, 'MSI STEP2 メイン・スイス第1戦 (Bo1)', pClub.id, opp.id, 'Bo1', false),
+          makeMatch(30, 'MSI STEP2 メイン・スイス突破戦 (Bo3)', pClub.id, opp.id, 'Bo3', false)
+        );
+      } else {
+        logs.unshift({ week: 30, year: state.year, message: `😢 ${pClub.name} は MSI プレイインで敗退しました。`, type: 'INFO' });
+      }
+    }
+  }
+
+  // W30終了 -> W31: MSI ノックアウト (8チームDE Bo5)
+  if (completedWeek === 30) {
+    const sw = nextSchedule.filter((m) => m.week === 30 && m.competitionName.includes('MSI STEP2') && m.isCompleted && (m.homeClubId === pClub.id || m.awayClubId === pClub.id));
+    if (sw.length > 0) {
+      if (sw.some((m) => m.winnerClubId === pClub.id)) {
+        const opp = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId) ?? pClub;
+        nextSchedule.push(makeMatch(31, 'MSI STEP3 ノックアウト準決勝 (Bo5)', pClub.id, opp.id, 'Bo5', true));
+      } else {
+        logs.unshift({ week: 31, year: state.year, message: `😢 ${pClub.name} は MSI スイスステージで敗退しました（賞金なし）。`, type: 'INFO' });
+      }
+    }
+  }
+
+  // W31終了 -> W32: MSI 決勝 (Bo5) & Worlds追加枠確定
+  if (completedWeek === 31) {
+    const ko = nextSchedule.find((m) => m.week === 31 && m.competitionName.includes('MSI STEP3') && m.isCompleted);
+    if (ko?.winnerClubId === pClub.id) {
+      const opp = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId && c.id !== ko.awayClubId) ?? pClub;
+      nextSchedule.push(makeMatch(32, 'MSI グランドファイナル (Bo5)', pClub.id, opp.id, 'Bo5', true));
+      if (region.category === 'MAJOR' && !nextBonuses.worldsExtraMajorRegions.includes(pClub.regionId)) {
+        nextBonuses = { ...nextBonuses, worldsExtraMajorRegions: [...nextBonuses.worldsExtraMajorRegions, pClub.regionId] };
+      } else if (region.category === 'MINOR' && !nextBonuses.worldsExtraMinorRegions.includes(pClub.regionId)) {
+        nextBonuses = { ...nextBonuses, worldsExtraMinorRegions: [...nextBonuses.worldsExtraMinorRegions, pClub.regionId] };
+      }
+    }
+  }
+
   // ========================================================================
   // W32終了 -> W33: Split 3 開幕 (MSI 賞金精算 & Split 2 順位別 CP 付与)
   // ========================================================================
   if (completedWeek === 32) {
-    const msiKo = nextSchedule.find(
-      (m) => m.week === 31 && m.competitionName.includes('MSI') && m.isCompleted
-    );
-    if (msiKo && (msiKo.homeClubId === pClub.id || msiKo.awayClubId === pClub.id)) {
-      const prize = msiKo.winnerClubId === pClub.id ? 80000 : 30000;
+    const msiGf = nextSchedule.find((m) => m.week === 32 && m.competitionName.includes('MSI グランドファイナル') && m.isCompleted);
+    const msiKo = nextSchedule.find((m) => m.week === 31 && m.competitionName.includes('MSI STEP3') && m.isCompleted);
+    if (msiGf && (msiGf.homeClubId === pClub.id || msiGf.awayClubId === pClub.id)) {
+      const prize = msiGf.winnerClubId === pClub.id ? 80000 : 50000;
       nextClubs[pClub.id] = {
         ...nextClubs[pClub.id],
         funds: nextClubs[pClub.id].funds + prize,
-        fanPopularity: Math.min(999, nextClubs[pClub.id].fanPopularity + (msiKo.winnerClubId === pClub.id ? 70 : 30)),
+        fanPopularity: Math.min(999, nextClubs[pClub.id].fanPopularity + (msiGf.winnerClubId === pClub.id ? 80 : 50)),
       };
-      logs.unshift({
-        week: 32,
-        year: state.year,
-        message: `💰 MSI 賞金 +${prize.toLocaleString()} Cr を獲得しました！`,
-        type: 'FINANCE',
-      });
+      logs.unshift({ week: 32, year: state.year, message: `💰 MSI 賞金 +${prize.toLocaleString()} Cr を獲得！`, type: 'FINANCE' });
+    } else if (msiKo && (msiKo.homeClubId === pClub.id || msiKo.awayClubId === pClub.id)) {
+      nextClubs[pClub.id] = { ...nextClubs[pClub.id], funds: nextClubs[pClub.id].funds + 30000 };
+      logs.unshift({ week: 32, year: state.year, message: `💰 MSI ベスト8賞金 +30,000 Cr を獲得！`, type: 'FINANCE' });
     }
     const sp2Bonus = [130, 90, 65, 45, 30, 22, 15, 10];
     for (const rid of regionIds) {
@@ -660,19 +804,26 @@ export function processSeasonTransitions(
   }
 
   // ========================================================================
-  // W47終了 -> W48: World Championship (28チーム・全試合ハードフィアレス)
+  // W47終了 -> W48: World Championship (28チーム: 4STEP制・全試合ハードフィアレス)
   // ========================================================================
   if (completedWeek === 47) {
     const sp3Final = nextSchedule.find(
       (m) => m.week === 40 && m.competitionName.includes('Split 3 プレイオフ決勝') && m.isCompleted
     );
     const worldsTeams: Club[] = [];
+    let playerSeedIndex = 99;
+
     for (const rid of regionIds) {
       const reg = REGIONS[rid];
       const t1 = getSortedClubs(
         Object.values(nextClubs).filter((c) => c.regionId === rid && c.tier === 1)
       );
-      const slots = reg.category === 'MAJOR' ? 3 : 1;
+      const extraSlot =
+        (reg.category === 'MAJOR' && nextBonuses.worldsExtraMajorRegions.includes(rid)) ||
+        (reg.category === 'MINOR' && nextBonuses.worldsExtraMinorRegions.includes(rid))
+          ? 1
+          : 0;
+      const slots = (reg.category === 'MAJOR' ? 3 : 1) + extraSlot;
 
       if (rid === pClub.regionId && pClub.tier === 1) {
         const pickedIds = new Set<string>();
@@ -696,6 +847,8 @@ export function processSeasonTransitions(
             pickedIds.add(c.id);
           }
         }
+        const idx = regionSelected.findIndex((c) => c.id === pClub.id);
+        if (idx >= 0) playerSeedIndex = idx + 1;
         worldsTeams.push(...regionSelected);
       } else {
         for (let i = 0; i < slots && t1[i]; i++) {
@@ -708,19 +861,36 @@ export function processSeasonTransitions(
     if (playerInWorlds) {
       const opp1 = worldsTeams.find((c) => c.id !== pClub.id) ?? worldsTeams[0];
       const opp2 = worldsTeams.find((c) => c.id !== pClub.id && c.id !== opp1.id) ?? opp1;
-      const boss = worldsTeams[0].id !== pClub.id ? worldsTeams[0] : opp2;
-      nextSchedule.push(
-        makeMatch(48, 'Worlds - メイングループ (Bo3)', pClub.id, opp1.id, 'Bo3', true),
-        makeMatch(49, 'Worlds - 準々決勝 (Bo5)', pClub.id, opp2.id, 'Bo5', true),
-        makeMatch(50, 'Worlds - 準決勝 (Bo5)', pClub.id, opp2.id, 'Bo5', true),
-        makeMatch(51, 'Worlds - グランドファイナル (Bo7 / Game7ブラインド)', pClub.id, boss.id, 'Bo7', true, true)
-      );
-      logs.unshift({
-        week: 48,
-        year: state.year,
-        message: `👑 ${pClub.name} が世界最高峰『World Championship』へ出陣！（ベスト8で50,000 Cr / 優勝300,000 Cr）`,
-        type: 'AWARD',
-      });
+      const myRegionSlots =
+        (region.category === 'MAJOR' ? 3 : 1) +
+        ((region.category === 'MAJOR' && nextBonuses.worldsExtraMajorRegions.includes(pClub.regionId)) ||
+        (region.category === 'MINOR' && nextBonuses.worldsExtraMinorRegions.includes(pClub.regionId))
+          ? 1
+          : 0);
+
+      // 全12リージョン最下位シードは STEP1 オープニング・プレイインへ
+      if (playerSeedIndex === myRegionSlots) {
+        nextSchedule.push(
+          makeMatch(48, 'Worlds STEP1 プレイインGSL (Bo3)', pClub.id, opp1.id, 'Bo3', true)
+        );
+        logs.unshift({
+          week: 48,
+          year: state.year,
+          message: `👑 ${pClub.name} (第${playerSeedIndex}シード) が『Worlds』STEP1 プレイインへ出陣！`,
+          type: 'AWARD',
+        });
+      } else {
+        nextSchedule.push(
+          makeMatch(49, 'Worlds STEP2 メイングループ第1戦 (Bo3)', pClub.id, opp1.id, 'Bo3', true),
+          makeMatch(49, 'Worlds STEP2 メイングループ第2戦 (Bo3)', pClub.id, opp2.id, 'Bo3', true)
+        );
+        logs.unshift({
+          week: 48,
+          year: state.year,
+          message: `👑 ${pClub.name} (第${playerSeedIndex}シード) が『Worlds』STEP2 メイングループへ直行！`,
+          type: 'AWARD',
+        });
+      }
     } else {
       const rec = simulateBackgroundTournament('World Championship', state.year, worldsTeams, state, true, true);
       nextHistory.unshift(rec);
@@ -733,45 +903,103 @@ export function processSeasonTransitions(
     }
   }
 
+  // W48終了 -> W49: Worlds プレイイン突破判定
+  if (completedWeek === 48) {
+    const pi = nextSchedule.find((m) => m.week === 48 && m.competitionName.includes('Worlds STEP1') && m.isCompleted && (m.homeClubId === pClub.id || m.awayClubId === pClub.id));
+    if (pi) {
+      if (pi.winnerClubId === pClub.id) {
+        const opp = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId) ?? pClub;
+        nextSchedule.push(
+          makeMatch(49, 'Worlds STEP2 メイングループ第1戦 (Bo3)', pClub.id, opp.id, 'Bo3', true),
+          makeMatch(49, 'Worlds STEP2 メイングループ第2戦 (Bo3)', pClub.id, opp.id, 'Bo3', true)
+        );
+      } else {
+        logs.unshift({ week: 49, year: state.year, message: `😢 ${pClub.name} は Worlds プレイインで敗退しました。`, type: 'INFO' });
+      }
+    }
+  }
+
+  // W49終了 -> W50/51: Worlds STEP2結果 (2勝ならステップラダー免除でベスト8直行 / 1勝1敗ならステップラダー)
+  if (completedWeek === 49) {
+    const grp = nextSchedule.filter((m) => m.week === 49 && m.competitionName.includes('Worlds STEP2') && m.isCompleted && (m.homeClubId === pClub.id || m.awayClubId === pClub.id));
+    if (grp.length > 0) {
+      const wins = grp.filter((m) => m.winnerClubId === pClub.id).length;
+      const opp = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId) ?? pClub;
+      if (wins >= 2) {
+        nextSchedule.push(
+          makeMatch(51, 'Worlds STEP4 ファイナル8 準々決勝 (Bo5)', pClub.id, opp.id, 'Bo5', true),
+          makeMatch(51, 'Worlds STEP4 準決勝 (Bo5)', pClub.id, opp.id, 'Bo5', true),
+          makeMatch(51, 'Worlds STEP4 グランドファイナル (Bo7 / Game7ブラインド)', pClub.id, opp.id, 'Bo7', true, true)
+        );
+        logs.unshift({
+          week: 50,
+          year: state.year,
+          message: `🔥 ${pClub.name} がグループ1位通過！STEP3 ステップラダーを免除しベスト8直行！！`,
+          type: 'AWARD',
+        });
+      } else if (wins === 1) {
+        nextSchedule.push(
+          makeMatch(50, 'Worlds STEP3 ステップラダー (Bo5)', pClub.id, opp.id, 'Bo5', true)
+        );
+        logs.unshift({
+          week: 50,
+          year: state.year,
+          message: `⚔️ ${pClub.name} は STEP3 ステップラダー・ノックアウト（Bo5）へ回ります！`,
+          type: 'INFO',
+        });
+      } else {
+        logs.unshift({ week: 50, year: state.year, message: `😢 ${pClub.name} は Worlds グループステージで敗退しました。`, type: 'INFO' });
+      }
+    }
+  }
+
+  // W50終了 -> W51: ステップラダー勝者がファイナル8へ
+  if (completedWeek === 50) {
+    const sl = nextSchedule.find((m) => m.week === 50 && m.competitionName.includes('Worlds STEP3') && m.isCompleted && (m.homeClubId === pClub.id || m.awayClubId === pClub.id));
+    if (sl) {
+      if (sl.winnerClubId === pClub.id) {
+        const opp = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId) ?? pClub;
+        nextSchedule.push(
+          makeMatch(51, 'Worlds STEP4 ファイナル8 準々決勝 (Bo5)', pClub.id, opp.id, 'Bo5', true),
+          makeMatch(51, 'Worlds STEP4 準決勝 (Bo5)', pClub.id, opp.id, 'Bo5', true),
+          makeMatch(51, 'Worlds STEP4 グランドファイナル (Bo7 / Game7ブラインド)', pClub.id, opp.id, 'Bo7', true, true)
+        );
+      } else {
+        logs.unshift({ week: 51, year: state.year, message: `😢 ${pClub.name} は Worlds ステップラダーで敗退しました（賞金なし）。`, type: 'INFO' });
+      }
+    }
+  }
+
   // W51終了時のプレイヤーWorlds賞金精算
   if (completedWeek === 51) {
-    const worldsMatches = nextSchedule.filter(
-      (m) => m.week >= 48 && m.week <= 51 && m.isCompleted && (m.homeClubId === pClub.id || m.awayClubId === pClub.id)
-    );
-    if (worldsMatches.length > 0) {
-      const wonFinal = worldsMatches.some((m) => m.week === 51 && m.winnerClubId === pClub.id);
-      const wonSemi = worldsMatches.some((m) => m.week === 50 && m.winnerClubId === pClub.id);
-      const wonQf = worldsMatches.some((m) => m.week === 49 && m.winnerClubId === pClub.id);
+    const qf = nextSchedule.find((m) => m.week === 51 && m.competitionName.includes('準々決勝') && m.isCompleted);
+    const sf = nextSchedule.find((m) => m.week === 51 && m.competitionName.includes('準決勝') && m.isCompleted);
+    const gf = nextSchedule.find((m) => m.week === 51 && m.competitionName.includes('グランドファイナル') && m.isCompleted);
 
-      let prize = 0;
-      let label = 'グループステージ敗退';
-      if (wonFinal) {
+    if (qf) {
+      let prize = 50000;
+      let label = 'ベスト8';
+      if (gf?.winnerClubId === pClub.id) {
         prize = 300000;
         label = '🏆 世界王者（優勝）';
-      } else if (wonSemi) {
+      } else if (sf?.winnerClubId === pClub.id) {
         prize = 180000;
         label = '🥈 準優勝';
-      } else if (wonQf) {
+      } else if (qf?.winnerClubId === pClub.id) {
         prize = 100000;
         label = 'ベスト4';
-      } else if (worldsMatches.some((m) => m.week === 48 && m.winnerClubId === pClub.id)) {
-        prize = 50000;
-        label = 'ベスト8';
       }
-
-      if (prize > 0) {
-        nextClubs[pClub.id] = {
-          ...nextClubs[pClub.id],
-          funds: nextClubs[pClub.id].funds + prize,
-          fanPopularity: Math.min(999, nextClubs[pClub.id].fanPopularity + 120),
-        };
-        logs.unshift({
-          week: 51,
-          year: state.year,
-          message: `💰 Worlds 成績「${label}」により賞金 +${prize.toLocaleString()} Cr を獲得しました！`,
-          type: 'FINANCE',
-        });
-      }
+      nextClubs[pClub.id] = {
+        ...nextClubs[pClub.id],
+        funds: nextClubs[pClub.id].funds + prize,
+        fanPopularity: Math.min(999, nextClubs[pClub.id].fanPopularity + 120),
+      };
+      logs.unshift({
+        week: 51,
+        year: state.year,
+        message: `💰 Worlds 成績「${label}」により賞金 +${prize.toLocaleString()} Cr を獲得しました！`,
+        type: 'FINANCE',
+      });
     }
   }
 
@@ -801,6 +1029,7 @@ export function processSeasonTransitions(
     schedule: nextSchedule,
     tournamentHistory: nextHistory,
     currentPatch: nextPatch,
+    internationalBonuses: nextBonuses,
     newsLog: logs,
   };
 }
