@@ -139,13 +139,21 @@ export default function StandingsPanel({
   const msiKnockoutMatches = activeBracketMatches.filter((m) =>
     m.competitionName.includes('MSI STEP3')
   );
+  const worldsStep3Matches = activeBracketMatches.filter((m) =>
+    m.competitionName.includes('Worlds STEP3')
+  );
+  const worldsFinal8Matches = activeBracketMatches.filter((m) =>
+    m.competitionName.includes('Worlds STEP4')
+  );
   const otherMatches = activeBracketMatches.filter(
     (m) =>
       !m.competitionName.includes('シーズンファイナル') &&
       !m.competitionName.includes('プレイオフ') &&
       !m.competitionName.includes('Spring Clash STEP3') &&
       !m.competitionName.includes('Spring Clash 決勝') &&
-      !m.competitionName.includes('MSI STEP3')
+      !m.competitionName.includes('MSI STEP3') &&
+      !m.competitionName.includes('Worlds STEP3') &&
+      !m.competitionName.includes('Worlds STEP4')
   );
 
   const renderBracketBox = (m?: ScheduledMatch, placeholderTitle?: string) => {
@@ -628,6 +636,65 @@ export default function StandingsPanel({
                     <div className="space-y-2 md:pl-3 md:border-l-2 md:border-rose-700/60">
                       <p className="text-[10px] font-mono text-amber-300">LB 決勝 (Bo5)</p>
                       {renderBracketBox(fm('LB決勝'), 'LB Final')}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+          {worldsStep3Matches.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-sky-300">⚔️ Worlds STEP 3: 2段階ステップラダー (Bo5)</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <p className="text-[10px] font-mono text-slate-400">Round 1 (3位 vs 4位)</p>
+                  {worldsStep3Matches.filter((m) => m.competitionName.includes('R1-')).map((m) => (
+                    <div key={m.id}>{renderBracketBox(m)}</div>
+                  ))}
+                </div>
+                <div className="space-y-2 md:pl-3 md:border-l-2 md:border-slate-700">
+                  <p className="text-[10px] font-mono text-amber-300">Round 2 (2位 vs R1勝者)</p>
+                  {worldsStep3Matches.filter((m) => m.competitionName.includes('R2-')).map((m) => (
+                    <div key={m.id}>{renderBracketBox(m)}</div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          {worldsFinal8Matches.length > 0 && (() => {
+            const fw = (tag: string) => worldsFinal8Matches.find((m) => m.competitionName.includes(tag));
+            const gf = fw('決勝 (Bo7');
+            const champ = gf?.isCompleted && gf.winnerClubId ? clubs[gf.winnerClubId] : null;
+            return (
+              <div className="space-y-2 pt-2 border-t border-slate-800">
+                <p className="text-xs font-bold text-amber-300">👑 Worlds STEP 4: ファイナル8（決勝トーナメント）</p>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-mono text-slate-400">準々決勝 (Bo5)</p>
+                    {renderBracketBox(fw('QF1'), 'QF1')}
+                    {renderBracketBox(fw('QF2'), 'QF2')}
+                    {renderBracketBox(fw('QF3'), 'QF3')}
+                    {renderBracketBox(fw('QF4'), 'QF4')}
+                  </div>
+                  <div className="space-y-4 md:pl-3 md:border-l-2 md:border-slate-700">
+                    <p className="text-[10px] font-mono text-slate-400">準決勝 (Bo5)</p>
+                    {renderBracketBox(fw('SF1'), 'SF1')}
+                    {renderBracketBox(fw('SF2'), 'SF2')}
+                  </div>
+                  <div className="space-y-2 md:pl-3 md:border-l-2 md:border-slate-700">
+                    <p className="text-[10px] font-mono text-amber-300">グランドファイナル (Bo7)</p>
+                    {renderBracketBox(gf, 'Grand Final')}
+                  </div>
+                  <div className="md:pl-3 md:border-l-2 md:border-amber-500/60">
+                    <div className="p-3 rounded-xl bg-slate-950 border border-amber-500/40 text-center">
+                      {champ ? (
+                        <>
+                          <span className="text-[10px] text-amber-400 font-bold block">👑 WORLD CHAMPION</span>
+                          <span className="text-xs font-bold text-white">[{champ.shortName}] {champ.name}</span>
+                        </>
+                      ) : (
+                        <span className="text-[11px] text-slate-500">世界王者決定待ち</span>
+                      )}
                     </div>
                   </div>
                 </div>
