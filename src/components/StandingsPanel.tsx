@@ -2,7 +2,13 @@
 
 import React, { useState } from 'react';
 import { REGIONS } from '@/data/regions';
-import { Club, RegionId, ScheduledMatch, TournamentRecord } from '@/types/game';
+import {
+  ActiveInternationalTournament,
+  Club,
+  RegionId,
+  ScheduledMatch,
+  TournamentRecord,
+} from '@/types/game';
 
 interface StandingsPanelProps {
   clubs: Record<string, Club>;
@@ -11,6 +17,7 @@ interface StandingsPanelProps {
   currentWeek: number;
   schedule?: ScheduledMatch[];
   tournamentHistory?: TournamentRecord[];
+  activeInternational?: ActiveInternationalTournament | null;
 }
 
 export default function StandingsPanel({
@@ -20,6 +27,7 @@ export default function StandingsPanel({
   currentWeek,
   schedule = [],
   tournamentHistory = [],
+  activeInternational,
 }: StandingsPanelProps) {
   const playerClub = clubs[playerClubId];
   const [selectedRegion, setSelectedRegion] = useState<RegionId>(playerRegionId);
@@ -260,6 +268,92 @@ export default function StandingsPanel({
 
   return (
     <div className="space-y-5">
+      {/* 🌍 開催中国際大会（Spring Clash / MSI / Worlds）全チームグループ・スイス順位表 */}
+      {activeInternational && (
+        <div className="rounded-xl border border-indigo-500/40 bg-slate-900 p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-bold text-indigo-300 text-sm">
+                🌍 国際大会：{activeInternational.name}
+              </h3>
+              <p className="text-xs text-slate-300 mt-0.5">{activeInternational.stepLabel}</p>
+            </div>
+            <span
+              className={`text-[11px] px-2.5 py-1 rounded font-bold border ${
+                activeInternational.isHardFearless
+                  ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                  : 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+              }`}
+            >
+              {activeInternational.isHardFearless ? 'ハードフィアレス適用' : '通常ドラフト'}
+            </span>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-3">
+            {Array.from(new Set(activeInternational.standings.map((s) => s.group))).map((grpName) => {
+              const entries = activeInternational.standings.filter((s) => s.group === grpName);
+              return (
+                <div key={grpName} className="rounded-lg border border-slate-800 bg-slate-950 overflow-hidden">
+                  <div className="px-3 py-2 bg-slate-900 text-xs font-bold text-amber-300 border-b border-slate-800">
+                    {grpName}
+                  </div>
+                  <table className="w-full text-left text-xs">
+                    <thead className="text-slate-400 font-mono border-b border-slate-800/80">
+                      <tr>
+                        <th className="py-1.5 px-3">チーム</th>
+                        <th className="py-1.5 px-3 text-right">勝-敗</th>
+                        <th className="py-1.5 px-3 text-right">状況</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/60">
+                      {entries.map((e) => {
+                        const c = clubs[e.clubId];
+                        if (!c) return null;
+                        return (
+                          <tr
+                            key={e.clubId}
+                            className={
+                              c.id === playerClubId
+                                ? 'bg-amber-500/15 text-amber-200 font-bold'
+                                : 'text-slate-200'
+                            }
+                          >
+                            <td className="py-1.5 px-3">
+                              <span className="font-mono text-slate-400 mr-1.5">[{c.regionId}]</span>
+                              {c.name}
+                            </td>
+                            <td className="py-1.5 px-3 text-right font-mono">
+                              {e.wins}-{e.losses}
+                            </td>
+                            <td className="py-1.5 px-3 text-right">
+                              <span
+                                className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+                                  e.status === 'QUALIFIED'
+                                    ? 'bg-emerald-500/20 text-emerald-300'
+                                    : e.status === 'ELIMINATED'
+                                    ? 'bg-rose-500/20 text-rose-300'
+                                    : 'bg-sky-500/20 text-sky-300'
+                                }`}
+                              >
+                                {e.status === 'QUALIFIED'
+                                  ? '突破'
+                                  : e.status === 'ELIMINATED'
+                                  ? '敗退'
+                                  : '進行中'}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* 進行中のプレイオフ / シーズンファイナル / 大会トーナメント表 */}
       {activeBracketMatches.length > 0 && (
         <div className="rounded-xl border border-amber-500/40 bg-slate-900 p-4 space-y-4">

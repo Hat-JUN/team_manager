@@ -348,6 +348,22 @@ export interface InternationalBonuses {
   worldsExtraMinorRegions: RegionId[];
 }
 
+export interface InternationalStandingEntry {
+  clubId: string;
+  group: string;
+  wins: number;
+  losses: number;
+  status: 'PLAYING' | 'QUALIFIED' | 'ELIMINATED';
+}
+
+export interface ActiveInternationalTournament {
+  name: 'Spring Clash' | 'MSI' | 'World Championship';
+  step: 1 | 2 | 3 | 4;
+  stepLabel: string;
+  isHardFearless: boolean;
+  standings: InternationalStandingEntry[];
+}
+
 // ============================================================================
 // ゲーム全体状態 (セーブデータルート)
 // ============================================================================
@@ -369,6 +385,7 @@ export interface GameState {
   availableSponsorOffers?: SponsorContract[];
   currentPatch?: PatchMeta;
   internationalBonuses?: InternationalBonuses;
+  activeInternational?: ActiveInternationalTournament | null;
   schedule: ScheduledMatch[];
   tournamentHistory?: TournamentRecord[];
   /** 年間ログ・ニュース */

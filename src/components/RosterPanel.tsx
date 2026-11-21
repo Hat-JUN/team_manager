@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { CHAMPION_MAP, getChampionsForRole } from '@/data/champions';
+import { getPotentialCap } from '@/engine/weeklyEngine';
 import { Club, Player, Role, StaffMember } from '@/types/game';
 
 interface RosterPanelProps {
@@ -96,7 +97,7 @@ export default function RosterPanel({
               )}
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              {p.age}歳 / ポテンシャル: <span className="text-slate-200 font-semibold">{p.potential}</span> / 年俸:{' '}
+              {p.age}歳 / ポテンシャル: <span className="text-slate-200 font-semibold">{p.potential} (上限 {getPotentialCap(p.potential)})</span> / 年俸:{' '}
               <span className="font-mono text-slate-200">{p.salaryPerYear.toLocaleString()} Cr</span> (残{p.contractYearsLeft}年) / 疲労:{' '}
               <span className={p.fatigue > 60 ? 'text-rose-400 font-bold' : 'text-emerald-300'}>
                 {p.fatigue}/100
@@ -213,20 +214,26 @@ export default function RosterPanel({
 
         {/* 6能力値バー */}
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-3">
-          {(['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const).map((k) => (
-            <div key={k} className="bg-slate-950/70 rounded-lg p-2 border border-slate-800/80">
-              <div className="flex justify-between text-[11px] font-mono">
-                <span className="text-slate-400">{k}</span>
-                <span className="text-slate-100 font-bold">{p.stats[k]}</span>
+          {(['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const).map((k) => {
+            const cap = getPotentialCap(p.potential);
+            const isCapped = p.stats[k] >= cap;
+            return (
+              <div key={k} className="bg-slate-950/70 rounded-lg p-2 border border-slate-800/80">
+                <div className="flex justify-between text-[11px] font-mono">
+                  <span className="text-slate-400">{k}</span>
+                  <span className={isCapped ? 'text-emerald-300 font-bold' : 'text-slate-100 font-bold'}>
+                    {p.stats[k]}{isCapped ? ' MAX' : ''}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 bg-slate-800 rounded-full mt-1 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${isCapped ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                    style={{ width: `${Math.min(100, (p.stats[k] / 999) * 100)}%` }}
+                  />
+                </div>
               </div>
-              <div className="w-full h-1.5 bg-slate-800 rounded-full mt-1 overflow-hidden">
-                <div
-                  className="h-full bg-amber-400 rounded-full"
-                  style={{ width: `${Math.min(100, (p.stats[k] / 999) * 100)}%` }}
-                />
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* 特殊能力 */}

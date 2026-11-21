@@ -751,6 +751,7 @@ export default function Home() {
             currentWeek={gameState.currentWeek}
             schedule={gameState.schedule}
             tournamentHistory={gameState.tournamentHistory}
+            activeInternational={gameState.activeInternational}
           />
         )}
       </main>
