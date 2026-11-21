@@ -122,13 +122,24 @@ export default function StandingsPanel({
   const seasonFinalsMatches = activeBracketMatches.filter((m) =>
     m.competitionName.includes('シーズンファイナル')
   );
-  const domesticPlayoffMatches = activeBracketMatches.filter((m) =>
-    m.competitionName.includes('プレイオフ')
+  const domesticPlayoffMatches = activeBracketMatches.filter(
+    (m) =>
+      m.competitionName.includes('プレイオフ') &&
+      !m.competitionName.includes('Spring Clash') &&
+      !m.competitionName.includes('MSI') &&
+      !m.competitionName.includes('Worlds')
+  );
+  const springClashPlayoffMatches = activeBracketMatches.filter(
+    (m) =>
+      m.competitionName.includes('Spring Clash STEP3') ||
+      m.competitionName.includes('Spring Clash 決勝')
   );
   const otherMatches = activeBracketMatches.filter(
     (m) =>
       !m.competitionName.includes('シーズンファイナル') &&
-      !m.competitionName.includes('プレイオフ')
+      !m.competitionName.includes('プレイオフ') &&
+      !m.competitionName.includes('Spring Clash STEP3') &&
+      !m.competitionName.includes('Spring Clash 決勝')
   );
 
   const renderBracketBox = (m?: ScheduledMatch, placeholderTitle?: string) => {
@@ -346,7 +357,7 @@ export default function StandingsPanel({
         <div className="rounded-xl border border-amber-500/40 bg-slate-900 p-4 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-amber-300 text-sm">
-              🏆 開催中トーナメント表（第{currentWeek}週）
+              🏆 開催中トーナメント表（第{currentWeek}ターン）
             </h3>
             <span className="text-[11px] text-slate-400">
               ※現在のスプリット／大会終了後に自動で非表示になります
@@ -354,6 +365,40 @@ export default function StandingsPanel({
           </div>
 
           {domesticPlayoffMatches.length > 0 && renderDomesticBracket()}
+          {springClashPlayoffMatches.length > 0 && (() => {
+            const sf1 = springClashPlayoffMatches.find((m) => m.competitionName.includes('SF1')) ?? springClashPlayoffMatches[0];
+            const sf2 = springClashPlayoffMatches.find((m) => m.competitionName.includes('SF2'));
+            const final = springClashPlayoffMatches.find((m) => m.competitionName.includes('Spring Clash 決勝'));
+            const champ = final?.isCompleted && final.winnerClubId ? clubs[final.winnerClubId] : null;
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+                <div className="space-y-4">
+                  <p className="text-[11px] font-mono text-sky-300 font-bold">準決勝 (Bo5)</p>
+                  {renderBracketBox(sf1, '準決勝 SF1 (A1位 vs B2位)')}
+                  {renderBracketBox(sf2, '準決勝 SF2 (B1位 vs A2位)')}
+                </div>
+                <div className="relative flex flex-col justify-center space-y-2 md:pl-4 md:border-l-2 md:border-slate-700">
+                  <p className="text-[11px] font-mono text-amber-300 font-bold">決勝戦 (Bo5)</p>
+                  {renderBracketBox(final, '決勝 (SF1勝者 vs SF2勝者)')}
+                </div>
+                <div className="md:pl-4 md:border-l-2 md:border-slate-700">
+                  <p className="text-[11px] font-mono text-emerald-300 font-bold mb-2">優勝</p>
+                  <div className="p-4 rounded-xl bg-slate-950 border border-amber-500/40 text-center min-h-[76px] flex flex-col justify-center">
+                    {champ ? (
+                      <>
+                        <span className="text-xs text-amber-400 font-bold">🏆 CHAMPION</span>
+                        <span className="text-sm font-bold text-white mt-0.5">
+                          [{champ.shortName}] {champ.name}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-xs text-slate-500">決勝勝者待ち</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
           {seasonFinalsMatches.length > 0 && renderSeasonFinalsBracket()}
           {otherMatches.length > 0 && (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
