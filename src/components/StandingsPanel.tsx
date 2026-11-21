@@ -196,6 +196,77 @@ export default function StandingsPanel({
   const renderDomesticBracket = () => {
     const isVclStepladder = domesticPlayoffMatches.some((m) => m.competitionName.includes('シード決定戦'));
     const isVclDe = domesticPlayoffMatches.some((m) => m.competitionName.includes('勝者側SF1'));
+    const isDe4 = !isVclDe && domesticPlayoffMatches.some((m) => m.competitionName.includes('勝者側R1-A')) && !domesticPlayoffMatches.some((m) => m.competitionName.includes('1回戦-A'));
+    const isSe6 = domesticPlayoffMatches.some((m) => m.competitionName.includes('準々決勝 QF1'));
+    const isLadderSeq = domesticPlayoffMatches.some((m) => m.competitionName.includes('ステップ1'));
+    const isAslSpecial = domesticPlayoffMatches.some((m) => m.competitionName.includes('勝者側1回戦-A') || m.competitionName.includes('ベスト4決定戦-A'));
+
+    if (isDe4) {
+      const ubA = domesticPlayoffMatches.find((m) => m.competitionName.includes('勝者側R1-A'));
+      const ubB = domesticPlayoffMatches.find((m) => m.competitionName.includes('勝者側R1-B'));
+      const ubF = domesticPlayoffMatches.find((m) => m.competitionName.includes('勝者側決勝'));
+      const lb1 = domesticPlayoffMatches.find((m) => m.competitionName.includes('敗者側R1'));
+      const lbF = domesticPlayoffMatches.find((m) => m.competitionName.includes('敗者側決勝'));
+      const gf = domesticPlayoffMatches.find((m) => m.competitionName.includes('グランドファイナル'));
+      return (
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
+          <div className="space-y-2.5">
+            <p className="text-[11px] font-mono text-sky-300 font-bold">勝者側1回戦 (Bo5)</p>
+            {renderBracketBox(ubA, '勝者側R1-A')}
+            {renderBracketBox(ubB, '勝者側R1-B')}
+          </div>
+          <div className="space-y-2.5 md:pl-3 md:border-l-2 md:border-slate-700">
+            <p className="text-[11px] font-mono text-amber-300 font-bold">勝者側決勝 & 敗者側R1</p>
+            {renderBracketBox(ubF, '勝者側決勝')}
+            {renderBracketBox(lb1, '敗者側R1')}
+          </div>
+          <div className="space-y-2.5 md:pl-3 md:border-l-2 md:border-slate-700">
+            <p className="text-[11px] font-mono text-amber-300 font-bold">敗者側決勝</p>
+            {renderBracketBox(lbF, '敗者側決勝')}
+          </div>
+          <div className="space-y-2.5 md:pl-3 md:border-l-2 md:border-emerald-700/60">
+            <p className="text-[11px] font-mono text-emerald-300 font-bold">グランドファイナル</p>
+            {renderBracketBox(gf, 'グランドファイナル (Bo5)')}
+          </div>
+        </div>
+      );
+    }
+
+    if (isSe6) {
+      const qf1 = domesticPlayoffMatches.find((m) => m.competitionName.includes('QF1'));
+      const qf2 = domesticPlayoffMatches.find((m) => m.competitionName.includes('QF2'));
+      const sf1 = domesticPlayoffMatches.find((m) => m.competitionName.includes('SF1'));
+      const sf2 = domesticPlayoffMatches.find((m) => m.competitionName.includes('SF2'));
+      const fin = domesticPlayoffMatches.find((m) => m.competitionName.includes('決勝') && !m.competitionName.includes('準決勝') && !m.competitionName.includes('準々'));
+      return (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
+          <div className="space-y-2.5">
+            <p className="text-[11px] font-mono text-sky-300 font-bold">準々決勝 (Bo5)</p>
+            {renderBracketBox(qf1, 'QF1')}
+            {renderBracketBox(qf2, 'QF2')}
+          </div>
+          <div className="space-y-2.5 md:pl-3 md:border-l-2 md:border-slate-700">
+            <p className="text-[11px] font-mono text-amber-300 font-bold">準決勝 (1・2位シード)</p>
+            {renderBracketBox(sf1, 'SF1')}
+            {renderBracketBox(sf2, 'SF2')}
+          </div>
+          <div className="space-y-2.5 md:pl-3 md:border-l-2 md:border-emerald-700/60">
+            <p className="text-[11px] font-mono text-emerald-300 font-bold">決勝戦 (Bo5)</p>
+            {renderBracketBox(fin, '決勝戦')}
+          </div>
+        </div>
+      );
+    }
+
+    if (isLadderSeq || isAslSpecial) {
+      return (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {domesticPlayoffMatches.map((m) => (
+            <div key={m.id}>{renderBracketBox(m)}</div>
+          ))}
+        </div>
+      );
+    }
 
     if (isVclStepladder) {
       const seed = domesticPlayoffMatches.find((m) => m.competitionName.includes('シード決定戦'));

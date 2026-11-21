@@ -1,6 +1,7 @@
 import { generatePatchMeta } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
 import { simulateSeries } from '@/engine/matchEngine';
+import { advanceTier1Playoff } from '@/engine/playoffEngine';
 import { calcOverall, generateSplitMatchesForLeague } from '@/engine/worldGenerator';
 import {
   ActiveInternationalTournament,
@@ -390,7 +391,13 @@ function startSpringClashPhase(
   const region = REGIONS[state.playerRegionId];
   const regionIds = Object.keys(REGIONS) as RegionId[];
   const sp1Final = nextSchedule.find(
-    (m) => m.competitionName.includes('Split 1 プレイオフ決勝') && m.isCompleted
+    (m) =>
+      (m.competitionName.includes('Split 1 プレイオフ決勝') ||
+        m.competitionName.includes('Split 1 プレイオフ グランドファイナル') ||
+        (m.competitionName.includes('Split 1 プレイオフ') && m.competitionName.includes('決勝'))) &&
+      !m.competitionName.includes('勝者側') &&
+      !m.competitionName.includes('敗者側') &&
+      m.isCompleted
   );
 
   const champions: Club[] = [];
@@ -551,7 +558,10 @@ function startMsiPhase(
   const sp2Final = nextSchedule.find(
     (m) =>
       (m.competitionName.includes('Split 2 プレイオフ決勝') ||
-        m.competitionName.includes('Split 2 プレイオフ グランドファイナル')) &&
+        m.competitionName.includes('Split 2 プレイオフ グランドファイナル') ||
+        (m.competitionName.includes('Split 2 プレイオフ') && m.competitionName.includes('決勝'))) &&
+      !m.competitionName.includes('勝者側') &&
+      !m.competitionName.includes('敗者側') &&
       m.isCompleted
   );
 
@@ -1265,191 +1275,20 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
     };
 
     // ========================================================================
-    // VCL 固有プレイオフ: Split 1 (6チーム変則ステップラダー) / Split 2-3 (6チームDE)
+    // Tier 1 リージョン固有プレイオフ (PDF準拠) — Tier 2/3 は汎用4チームSE
     // ========================================================================
-    if (pClub.regionId === 'VCL') {
-      const poMatches = nextSchedule.filter((m) => isPlayoff(m));
-      const anyPlayerPoRemaining = poMatches.filter(
-        (m) => !m.isCompleted && (m.homeClubId === pClub.id || m.awayClubId === pClub.id)
-      );
-      if (anyPlayerPoRemaining.length > 0) {
-        const nextW = Math.min(...anyPlayerPoRemaining.map((m) => m.week));
-        return {
-          ...state,
-          clubs: nextClubs,
-          schedule: nextSchedule,
-          currentWeek: Math.max(state.currentWeek + 1, nextW),
-          totalTurns: nextTotalTurns,
-          commandsRemainingThisWeek: 1,
-        };
-      }
-
-      // 現在のラウンドのAI未消化試合を完了させる
-      nextSchedule = nextSchedule.map((m) =>
-        !m.isCompleted && isPlayoff(m) ? simulateMatchInPlace(m, nextClubs, state, false) : m
-      );
-
-      if (splitNum === 1) {
-        // VCL Split 1: 6チーム・変則ステップラダー (Bo5)
-        const seedDecider = nextSchedule.find((m) => m.competitionName.includes('Split 1 プレイオフ シード決定戦'));
-        const r1a = nextSchedule.find((m) => m.competitionName.includes('Split 1 プレイオフ R1-A'));
-        const r1b = nextSchedule.find((m) => m.competitionName.includes('Split 1 プレイオフ R1-B'));
-        const r2 = nextSchedule.find((m) => m.competitionName.includes('Split 1 プレイオフ R2'));
-        const sf = nextSchedule.find((m) => m.competitionName.includes('Split 1 プレイオフ準決勝'));
-        const fin = nextSchedule.find((m) => m.competitionName.includes('Split 1 プレイオフ決勝'));
-
-        if (!seedDecider) {
-          simulateOtherLeaguesSplit(nextClubs, pClub.regionId, pClub.tier, 8);
-          const allTier = sameTierClubs();
-          const mid = Math.ceil(allTier.length / 2);
-          const grpA = getSortedClubs(allTier.slice(0, mid));
-          const grpB = getSortedClubs(allTier.slice(mid));
-          const qualified6 = [...grpA.slice(0, 3), ...grpB.slice(0, 3)];
-          const nextW = state.currentWeek + 1;
-          const mSeed = makeMatch(nextW, `VCL Split 1 プレイオフ シード決定戦 (Bo5)`, grpA[0].id, grpB[0].id, 'Bo5', region.isAlwaysHardFearless);
-          const mR1a = makeMatch(nextW, `VCL Split 1 プレイオフ R1-A (Bo5)`, grpA[1].id, grpB[2].id, 'Bo5', region.isAlwaysHardFearless);
-          const mR1b = makeMatch(nextW, `VCL Split 1 プレイオフ R1-B (Bo5)`, grpB[1].id, grpA[2].id, 'Bo5', region.isAlwaysHardFearless);
-          nextSchedule.push(mSeed, mR1a, mR1b);
-          if (qualified6.some((c) => c.id === pClub.id)) {
-            logs.unshift({ week: nextW, year: state.year, message: `🏆 ${pClub.name} が VCL Split 1 プレイオフ（6チーム・変則ステップラダー）へ進出！`, type: 'AWARD' });
-            return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 1, newsLog: logs };
-          }
-          // プレイヤー圏外ならAIで残りを消化
-          nextSchedule = nextSchedule.map((m) => (!m.isCompleted && isPlayoff(m) ? simulateMatchInPlace(m, nextClubs, state, false) : m));
-        }
-
-        const doneSeed = nextSchedule.find((m) => m.competitionName.includes('Split 1 プレイオフ シード決定戦'));
-        const doneR1a = nextSchedule.find((m) => m.competitionName.includes('Split 1 プレイオフ R1-A'));
-        const doneR1b = nextSchedule.find((m) => m.competitionName.includes('Split 1 プレイオフ R1-B'));
-
-        if (doneR1a?.winnerClubId && doneR1b?.winnerClubId && !r2) {
-          const nextW = state.currentWeek + 1;
-          const mR2 = makeMatch(nextW, `VCL Split 1 プレイオフ R2 (Bo5)`, doneR1a.winnerClubId, doneR1b.winnerClubId, 'Bo5', region.isAlwaysHardFearless);
-          nextSchedule.push(mR2);
-          if (mR2.homeClubId === pClub.id || mR2.awayClubId === pClub.id) {
-            return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 1 };
-          }
-          nextSchedule[nextSchedule.length - 1] = simulateMatchInPlace(mR2, nextClubs, state, false);
-        }
-
-        const doneR2 = nextSchedule.find((m) => m.competitionName.includes('Split 1 プレイオフ R2'));
-        if (doneSeed?.winnerClubId && doneR2?.winnerClubId && !sf) {
-          const seedLoser = doneSeed.winnerClubId === doneSeed.homeClubId ? doneSeed.awayClubId : doneSeed.homeClubId;
-          const nextW = state.currentWeek + 1;
-          const mSf = makeMatch(nextW, `VCL Split 1 プレイオフ準決勝 (Bo5)`, seedLoser, doneR2.winnerClubId, 'Bo5', region.isAlwaysHardFearless);
-          nextSchedule.push(mSf);
-          if (mSf.homeClubId === pClub.id || mSf.awayClubId === pClub.id) {
-            return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 1 };
-          }
-          nextSchedule[nextSchedule.length - 1] = simulateMatchInPlace(mSf, nextClubs, state, false);
-        }
-
-        const doneSf = nextSchedule.find((m) => m.competitionName.includes('Split 1 プレイオフ準決勝'));
-        if (doneSeed?.winnerClubId && doneSf?.winnerClubId && !fin) {
-          const nextW = state.currentWeek + 1;
-          const mFin = makeMatch(nextW, `VCL Split 1 プレイオフ決勝 (Bo5)`, doneSeed.winnerClubId, doneSf.winnerClubId, 'Bo5', region.isAlwaysHardFearless);
-          nextSchedule.push(mFin);
-          if (mFin.homeClubId === pClub.id || mFin.awayClubId === pClub.id) {
-            return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 1 };
-          }
-          nextSchedule[nextSchedule.length - 1] = simulateMatchInPlace(mFin, nextClubs, state, false);
-        }
-        return finishSplit();
-      } else {
-        // VCL Split 2 / Split 3: 6チーム・ダブルエリミネーション (Bo5)
-        const r1a = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ R1-A`));
-        const ubSf1 = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ 勝者側SF1`));
-        const lbR1 = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ 敗者側R1-A`));
-        const ubFin = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ 勝者側決勝`));
-        const lbR2 = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ 敗者側R2`));
-        const lbFin = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ 敗者側決勝`));
-        const gf = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ グランドファイナル`));
-
-        if (!r1a) {
-          simulateOtherLeaguesSplit(nextClubs, pClub.regionId, pClub.tier, 18);
-          const sorted = getSortedClubs(sameTierClubs());
-          const qualified6 = sorted.slice(0, 6);
-          const nextW = state.currentWeek + 1;
-          nextSchedule.push(
-            makeMatch(nextW, `VCL Split ${splitNum} プレイオフ R1-A (Bo5)`, qualified6[2].id, qualified6[5].id, 'Bo5', region.isAlwaysHardFearless),
-            makeMatch(nextW, `VCL Split ${splitNum} プレイオフ R1-B (Bo5)`, qualified6[3].id, qualified6[4].id, 'Bo5', region.isAlwaysHardFearless)
-          );
-          if (qualified6.some((c) => c.id === pClub.id)) {
-            logs.unshift({ week: nextW, year: state.year, message: `🏆 ${pClub.name} が VCL Split ${splitNum} プレイオフ（6チーム・ダブルエリミネーション）へ進出！`, type: 'AWARD' });
-            return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 1, newsLog: logs };
-          }
-          nextSchedule = nextSchedule.map((m) => (!m.isCompleted && isPlayoff(m) ? simulateMatchInPlace(m, nextClubs, state, false) : m));
-        }
-
-        const doneR1a = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ R1-A`));
-        const doneR1b = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ R1-B`));
-        if (doneR1a?.winnerClubId && doneR1b?.winnerClubId && !ubSf1) {
-          const sorted = getSortedClubs(sameTierClubs());
-          const nextW = state.currentWeek + 1;
-          const mSf1 = makeMatch(nextW, `VCL Split ${splitNum} プレイオフ 勝者側SF1 (Bo5)`, sorted[0].id, doneR1b.winnerClubId, 'Bo5', region.isAlwaysHardFearless);
-          const mSf2 = makeMatch(nextW, `VCL Split ${splitNum} プレイオフ 勝者側SF2 (Bo5)`, sorted[1].id, doneR1a.winnerClubId, 'Bo5', region.isAlwaysHardFearless);
-          nextSchedule.push(mSf1, mSf2);
-          if (mSf1.homeClubId === pClub.id || mSf1.awayClubId === pClub.id || mSf2.homeClubId === pClub.id || mSf2.awayClubId === pClub.id) {
-            return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 1 };
-          }
-          nextSchedule = nextSchedule.map((m) => (!m.isCompleted && isPlayoff(m) ? simulateMatchInPlace(m, nextClubs, state, false) : m));
-        }
-
-        const doneSf1 = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ 勝者側SF1`));
-        const doneSf2 = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ 勝者側SF2`));
-        if (doneSf1?.winnerClubId && doneSf2?.winnerClubId && !lbR1 && doneR1a?.winnerClubId && doneR1b?.winnerClubId) {
-          const r1aLoser = doneR1a.winnerClubId === doneR1a.homeClubId ? doneR1a.awayClubId : doneR1a.homeClubId;
-          const r1bLoser = doneR1b.winnerClubId === doneR1b.homeClubId ? doneR1b.awayClubId : doneR1b.homeClubId;
-          const sf1Loser = doneSf1.winnerClubId === doneSf1.homeClubId ? doneSf1.awayClubId : doneSf1.homeClubId;
-          const sf2Loser = doneSf2.winnerClubId === doneSf2.homeClubId ? doneSf2.awayClubId : doneSf2.homeClubId;
-          const nextW = state.currentWeek + 1;
-          const mLbA = makeMatch(nextW, `VCL Split ${splitNum} プレイオフ 敗者側R1-A (Bo5)`, r1aLoser, sf1Loser, 'Bo5', region.isAlwaysHardFearless);
-          const mLbB = makeMatch(nextW, `VCL Split ${splitNum} プレイオフ 敗者側R1-B (Bo5)`, r1bLoser, sf2Loser, 'Bo5', region.isAlwaysHardFearless);
-          const mUbF = makeMatch(nextW, `VCL Split ${splitNum} プレイオフ 勝者側決勝 (Bo5)`, doneSf1.winnerClubId, doneSf2.winnerClubId, 'Bo5', region.isAlwaysHardFearless);
-          nextSchedule.push(mLbA, mLbB, mUbF);
-          if ([mLbA, mLbB, mUbF].some((m) => m.homeClubId === pClub.id || m.awayClubId === pClub.id)) {
-            return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 1 };
-          }
-          nextSchedule = nextSchedule.map((m) => (!m.isCompleted && isPlayoff(m) ? simulateMatchInPlace(m, nextClubs, state, false) : m));
-        }
-
-        const doneLbA = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ 敗者側R1-A`));
-        const doneLbB = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ 敗者側R1-B`));
-        if (doneLbA?.winnerClubId && doneLbB?.winnerClubId && !lbR2) {
-          const nextW = state.currentWeek + 1;
-          const mLb2 = makeMatch(nextW, `VCL Split ${splitNum} プレイオフ 敗者側R2 (Bo5)`, doneLbA.winnerClubId, doneLbB.winnerClubId, 'Bo5', region.isAlwaysHardFearless);
-          nextSchedule.push(mLb2);
-          if (mLb2.homeClubId === pClub.id || mLb2.awayClubId === pClub.id) {
-            return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 1 };
-          }
-          nextSchedule[nextSchedule.length - 1] = simulateMatchInPlace(mLb2, nextClubs, state, false);
-        }
-
-        const doneUbF = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ 勝者側決勝`));
-        const doneLb2 = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ 敗者側R2`));
-        if (doneUbF?.winnerClubId && doneLb2?.winnerClubId && !lbFin) {
-          const ubFLoser = doneUbF.winnerClubId === doneUbF.homeClubId ? doneUbF.awayClubId : doneUbF.homeClubId;
-          const nextW = state.currentWeek + 1;
-          const mLbF = makeMatch(nextW, `VCL Split ${splitNum} プレイオフ 敗者側決勝 (Bo5)`, ubFLoser, doneLb2.winnerClubId, 'Bo5', region.isAlwaysHardFearless);
-          nextSchedule.push(mLbF);
-          if (mLbF.homeClubId === pClub.id || mLbF.awayClubId === pClub.id) {
-            return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 1 };
-          }
-          nextSchedule[nextSchedule.length - 1] = simulateMatchInPlace(mLbF, nextClubs, state, false);
-        }
-
-        const doneLbF = nextSchedule.find((m) => m.competitionName.includes(`Split ${splitNum} プレイオフ 敗者側決勝`));
-        if (doneUbF?.winnerClubId && doneLbF?.winnerClubId && !gf) {
-          const nextW = state.currentWeek + 1;
-          const mGf = makeMatch(nextW, `VCL Split ${splitNum} プレイオフ グランドファイナル (Bo5)`, doneUbF.winnerClubId, doneLbF.winnerClubId, 'Bo5', region.isAlwaysHardFearless);
-          nextSchedule.push(mGf);
-          if (mGf.homeClubId === pClub.id || mGf.awayClubId === pClub.id) {
-            return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 1 };
-          }
-          nextSchedule[nextSchedule.length - 1] = simulateMatchInPlace(mGf, nextClubs, state, false);
-        }
-        return finishSplit();
-      }
+    const t1PoRes = advanceTier1Playoff(
+      state,
+      splitNum,
+      nextClubs,
+      nextSchedule,
+      logs,
+      () => simulateOtherLeaguesSplit(nextClubs, pClub.regionId, pClub.tier, splitNum === 2 ? 18 : 14)
+    );
+    nextSchedule = t1PoRes.schedule;
+    if (t1PoRes.handled) {
+      if (t1PoRes.nextState) return t1PoRes.nextState;
+      if (t1PoRes.finished) return finishSplit();
     }
 
     // 他リージョン汎用 プレイオフ準決勝チェック
