@@ -35,6 +35,7 @@ export default function StandingsPanel({
   const playerClub = clubs[playerClubId];
   const [selectedRegion, setSelectedRegion] = useState<RegionId>(playerRegionId);
   const [selectedTier, setSelectedTier] = useState<1 | 2 | 3>(playerClub.tier);
+  const [showFormatGuide, setShowFormatGuide] = useState(false);
 
   const rawTierClubs = Object.values(clubs).filter(
     (c) => c.regionId === selectedRegion && c.tier === selectedTier
@@ -730,7 +731,7 @@ export default function StandingsPanel({
           ))}
         </div>
 
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {([1, 2, 3] as const).map((tier) => (
             <button
               key={tier}
@@ -745,8 +746,86 @@ export default function StandingsPanel({
               Tier {tier}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => setShowFormatGuide(true)}
+            className="px-3 py-1 rounded text-xs font-bold cursor-pointer bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 transition-colors"
+          >
+            📖 各地域フォーマット説明書
+          </button>
         </div>
       </div>
+
+      {showFormatGuide && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-white text-base">📖 全12リージョン フォーマット＆大会説明書</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Tier 1 は各リージョン固有のプレイオフ形式（Bo5）、Tier 2 / 3 は汎用4チームSE（Bo5）を採用しています。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFormatGuide(false)}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                閉じる ✕
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-5 text-xs">
+              <div className="p-3.5 rounded-xl bg-indigo-950/40 border border-indigo-500/40 space-y-1.5">
+                <p className="font-bold text-indigo-300">
+                  選択中のリージョン：{regionCfg.fullName} ({regionCfg.name} / {regionCfg.category === 'MAJOR' ? '6大メジャー' : '6マイナー'})
+                </p>
+                <p className="text-slate-300">{regionCfg.description}</p>
+                <p className="text-[11px] font-mono text-amber-300">
+                  Split 1: {regionCfg.splitFormats.split1} / Split 2: {regionCfg.splitFormats.split2} / Split 3: {regionCfg.splitFormats.split3}
+                  {regionCfg.isAlwaysHardFearless ? ' ｜ 常時ハードフィアレス適用' : ''}
+                </p>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-slate-800">
+                <table className="w-full text-left text-[11px]">
+                  <thead className="bg-slate-950 text-slate-400 font-mono">
+                    <tr>
+                      <th className="py-2 px-3">地域</th>
+                      <th className="py-2 px-3">区分</th>
+                      <th className="py-2 px-3">規模</th>
+                      <th className="py-2 px-3">Split 1 / 2 / 3 レギュラー</th>
+                      <th className="py-2 px-3">Tier 1 プレイオフ (Bo5)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/80 text-slate-200">
+                    <tr><td className="py-2 px-3 font-bold text-amber-300">VCL</td><td className="py-2 px-3">MAJOR</td><td className="py-2 px-3">10T</td><td className="py-2 px-3">S1: 2組Bo3 2回 / S2・3: Bo3 2回</td><td className="py-2 px-3">S1: 6T変則ステップラダー / S2・3: 6T DE</td></tr>
+                    <tr><td className="py-2 px-3 font-bold text-amber-300">ASL</td><td className="py-2 px-3">MAJOR</td><td className="py-2 px-3">14T</td><td className="py-2 px-3">S1: 2組Bo3 1回 / S2・3: 2段階(登竜門/涅槃)</td><td className="py-2 px-3">S1: 8T変則DE / S2・3: 10Tハイブリッド</td></tr>
+                    <tr><td className="py-2 px-3 font-bold text-amber-300">FPL</td><td className="py-2 px-3">MAJOR</td><td className="py-2 px-3">10T</td><td className="py-2 px-3">S1: Bo1 2回 / S2: Bo1 3回 / S3: Bo3 1回</td><td className="py-2 px-3">S1: 6T SE / S2: 6T DE / S3: 8Tステップラダー</td></tr>
+                    <tr><td className="py-2 px-3 font-bold text-amber-300">ECL</td><td className="py-2 px-3">MAJOR</td><td className="py-2 px-3">10T</td><td className="py-2 px-3">全Split: Bo1 1回総当り</td><td className="py-2 px-3">S1・2: 4T DE / S3: 6T DE</td></tr>
+                    <tr><td className="py-2 px-3 font-bold text-amber-300">UPG</td><td className="py-2 px-3">MAJOR</td><td className="py-2 px-3">10T</td><td className="py-2 px-3">S1: 2組Bo3 1回 / S2・3: 2地区交流戦(Bo3)</td><td className="py-2 px-3">S1: 6TクロスオーバーSE / S2・3: 6T DE</td></tr>
+                    <tr><td className="py-2 px-3 font-bold text-rose-300">NEC ★HF</td><td className="py-2 px-3">MAJOR</td><td className="py-2 px-3">8T</td><td className="py-2 px-3">S1: Bo3 1回 / S2・3: Bo3 2回</td><td className="py-2 px-3">S1: 4T DE / S2・3: 6T DE</td></tr>
+                    <tr><td className="py-2 px-3 font-bold text-sky-300">HGL</td><td className="py-2 px-3">MINOR</td><td className="py-2 px-3">8T</td><td className="py-2 px-3">全Split: Bo3 2回総当り</td><td className="py-2 px-3">5T ステップラダー</td></tr>
+                    <tr><td className="py-2 px-3 font-bold text-sky-300">KCL</td><td className="py-2 px-3">MINOR</td><td className="py-2 px-3">8T</td><td className="py-2 px-3">全Split: 2組 GSL (Bo3)</td><td className="py-2 px-3">4T ダブルエリミ</td></tr>
+                    <tr><td className="py-2 px-3 font-bold text-sky-300">SBL</td><td className="py-2 px-3">MINOR</td><td className="py-2 px-3">8T</td><td className="py-2 px-3">全Split: スイス 3勝/3敗 (Bo3)</td><td className="py-2 px-3">4T シングルエリミ</td></tr>
+                    <tr><td className="py-2 px-3 font-bold text-sky-300">ZPL</td><td className="py-2 px-3">MINOR</td><td className="py-2 px-3">6T</td><td className="py-2 px-3">全Split: Bo3 3回総当り</td><td className="py-2 px-3">3T キングオブザヒル</td></tr>
+                    <tr><td className="py-2 px-3 font-bold text-rose-300">MBL ★HF</td><td className="py-2 px-3">MINOR</td><td className="py-2 px-3">8T</td><td className="py-2 px-3">S1・2: Bo3 1回 / S3: Bo3 2回</td><td className="py-2 px-3">6T ダブルエリミ</td></tr>
+                    <tr><td className="py-2 px-3 font-bold text-sky-300">RPL</td><td className="py-2 px-3">MINOR</td><td className="py-2 px-3">8T</td><td className="py-2 px-3">全Split: Bo1 2回総当り</td><td className="py-2 px-3">6T シングルエリミ</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5 text-slate-300">
+                <p className="font-bold text-amber-300">🌍 四大国際大会・昇降格ルール</p>
+                <p>• <strong>Spring Clash (12T)</strong>: Split 1各地域王者が出場。上位地域にMSIプレイイン免除権。</p>
+                <p>• <strong>MSI (18T)</strong>: プレイイン → 16Tスイス(3勝突破/3敗敗退) → 8Tダブルエリミ(Bo5・HF)。上位地域にWorlds追加枠。</p>
+                <p>• <strong>プロモーションシリーズ</strong>: Tier 2/3シーズンファイナル勝者 vs 上位Tier最下位のBo5入れ替え戦。</p>
+                <p>• <strong>Worlds (28T・全試合HF)</strong>: 12T GSLプレイイン → 20T(5×4組) → 12Tステップラダー → ファイナル8(決勝Bo7・Game7ブラインドピック)。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="rounded-xl border border-slate-800 bg-slate-900 overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">

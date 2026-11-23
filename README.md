@@ -1,36 +1,92 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# LoL eSports クラブ運営＆ドラフトシミュレーション（2027年シーズン版）
 
-## Getting Started
+全世界12リージョン（6大メジャー＋6マイナー）×3層ピラミッド構造（Tier 1 / Tier 2 / Tier 3）を舞台に、Tier 3 オープンリーグの弱小クラブから世界王者（Worlds 制覇）を目指すクラブ運営＆ドラフトシミュレーションゲームです。
 
-First, run the development server:
+---
+
+## 1. 起動方法
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+ブラウザで `http://localhost:3000` を開いてプレイします。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### 本番ビルド・型チェック
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npx tsc --noEmit
+npm run build
+```
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## 2. 年間進行システム（フェーズ＆ターン制）
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+本ゲームは **フェーズ＆ターン制** で進行します。
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| フェーズ | ターン数 / 進行ルール | 平日コマンド数 | 備考 |
+| :--- | :--- | :---: | :--- |
+| **ストーブリーグ (`OFFSEASON`)** | 全 **5ターン** | **2回** / ターン | 移籍・契約更新・施設強化・選手育成 |
+| **Split 1 / 2 / 3（レギュラー＆PO）** | 試合消化まで | **1回** / ターン | 1ターンにつき公式戦 **1試合**（Bo1も1試合） |
+| **Spring Clash（4月国際大会）** | 出場時：各STEP進行<br>不参加：全 **5ターン** | 出場時 **1回**<br>不参加 **2回** | Split 1 各地域Tier 1王者（12チーム） |
+| **MSI（8月国際大会）** | 出場時：各STEP進行<br>不参加：全 **5ターン** | 出場時 **1回**<br>不参加 **2回** | メジャー1・2位＋マイナー1位（18チーム） |
+| **プロモーションシリーズ (`PROMOTION`)** | 該当クラブのみ | **1回** / ターン | Tier 2/3 シーズンファイナル＆昇降格Bo5 |
+| **Nations Festival（11月）** | 全 **1ターン** | **2回** | 地域対抗フェスティバル |
+| **Worlds（12月世界大会）** | 出場時：各STEP進行<br>不参加：全 **5ターン** | 出場時 **1回**<br>不参加 **2回** | 全28チーム（全試合ハードフィアレス） |
+| **期末決算 (`AWARDS_SETTLEMENT`)** | 全 **1ターン** | **2回** | 破産判定・加齢・引退・次年度へ |
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## 3. クラブ運営・財務システム
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Split 一括財務精算**: Split 1 / 2 / 3 終了時に、**年俸合計の 1/3 引き落とし**、**リーグ分配金**（Tier 1: `15,000` / Tier 2: `7,500` / Tier 3: `3,500 Cr`）、**ファン収益** を一括精算します。
+- **期末破産判定**: 年途中の赤字では即ゲームオーバーにならず、年度末の **期末決算** 時点で資金がマイナスの場合に破産となります。
+- **平日コマンド**:
+  - **スクリム（練習試合）**: 全選手のステータス向上（疲労＋）
+  - **チャンプ特訓**: 指定選手の指定チャンピオン習熟度（`C` → `B` → `A` → `S` → `S+`）を強化
+  - **配信・ファンイベント**: ファン人気度 UP・PR協力型スポンサーのノルマ進行
+  - **休養・メンタルケア**: スタメン・控えの疲労回復＆体調改善
+
+---
+
+## 4. 全12リージョン フォーマット一覧
+
+- **Tier 1** は各リージョン固有の公式プレイオフ形式（すべて **Bo5**）を採用しています。
+- **Tier 2 / Tier 3** は全リージョン共通で **汎用4チーム・シングルエリミネーション (Bo5)** を採用しています。
+
+### 6大メジャーリージョン
+
+| リージョン | チーム数 | 常時HF | Split 1 | Split 2 | Split 3 | Tier 1 プレイオフ形式 |
+| :--- | :---: | :---: | :--- | :--- | :--- | :--- |
+| **VCL** | 10 | - | 2組 Bo3 2回総当り | Bo3 2回総当り | Bo3 2回総当り | S1: 6T変則ステップラダー / S2・3: 6Tダブルエリミ |
+| **ASL** | 14 | - | 2組 Bo3 1回総当り | 2段階(登竜門/涅槃) | 2段階(登竜門/涅槃) | S1: 8T変則DE / S2・3: 10Tハイブリッド |
+| **FPL** | 10 | - | Bo1 2回総当り | Bo1 3回総当り | Bo3 1回総当り | S1: 6T SE / S2: 6T DE / S3: 8Tステップラダー |
+| **ECL** | 10 | - | Bo1 1回総当り | Bo1 1回総当り | Bo1 1回総当り | S1・2: 4T DE / S3: 6T DE |
+| **UPG** | 10 | - | 2組 Bo3 1回総当り | 2地区交流戦(Bo3) | 2地区交流戦(Bo3) | S1: 6TクロスオーバーSE / S2・3: 6T DE |
+| **NEC** | 8 | **○** | Bo3 1回総当り | Bo3 2回総当り | Bo3 2回総当り | S1: 4T DE / S2・3: 6T DE |
+
+### 6マイナーリージョン
+
+| リージョン | チーム数 | 常時HF | Split 1 / 2 | Split 3 | Tier 1 プレイオフ形式 |
+| :--- | :---: | :---: | :--- | :--- | :--- |
+| **HGL** | 8 | - | Bo3 2回総当り | Bo3 2回総当り | 5チーム・ステップラダー |
+| **KCL** | 8 | - | 2組 GSL (Bo3) | 2組 GSL (Bo3) | 4チーム・ダブルエリミ |
+| **SBL** | 8 | - | スイス 3勝/3敗 (Bo3) | スイス 3勝/3敗 (Bo3) | 4チーム・シングルエリミ |
+| **ZPL** | 6 | - | Bo3 3回総当り | Bo3 3回総当り | 3チーム・キングオブザヒル |
+| **MBL** | 8 | **○** | Bo3 1回総当り | Bo3 2回総当り | 6チーム・ダブルエリミ |
+| **RPL** | 8 | - | Bo1 2回総当り | Bo1 2回総当り | 6チーム・シングルエリミ |
+
+---
+
+## 5. 四大国際大会
+
+1. **Spring Clash（12チーム）**: マイナー6チームプレイイン (Bo1) → メイングループ (8チーム Bo3) → 4強プレイオフ (Bo5 ハードフィアレス)。上位地域は MSI プレイイン免除権を獲得。
+2. **MSI（18チーム）**: プレイイン (8チーム→6突破) → **16チーム・スイスステージ**（3勝突破 / 3敗敗退、決定戦 Bo3・他 Bo1）→ **8チーム・ダブルエリミネーション** (Bo5 ハードフィアレス)。上位地域に Worlds 追加枠を付与。
+3. **Nations Festival**: 6大国家連合対抗戦（1ターン）。
+4. **Worlds（28チーム・全試合ハードフィアレス）**:
+   - **STEP 1**: 最下位シード12チーム（4×3組 GSL Bo3 → ワイルドカード巴戦）→ 4チーム突破
+   - **STEP 2**: 20チーム（5×4組 Bo3 総当たり）→ 各組1位(4チーム)はベスト8直行、2〜4位(12チーム)は STEP 3へ
+   - **STEP 3**: 2段階ステップラダー（Bo5）→ 4チーム突破
+   - **STEP 4**: ファイナル8（準々決勝・準決勝 Bo5 / **決勝 Bo7・Game 7 ブラインドピック**）
