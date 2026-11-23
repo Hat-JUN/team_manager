@@ -2586,7 +2586,10 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       const p = { ...nextPlayers[pid] };
       p.age += 1;
       if (p.clubId && p.clubId !== pClub.id && p.age <= 24) {
-        const aiGain = p.age <= 20 ? 12 + Math.floor(Math.random() * 10) : 5 + Math.floor(Math.random() * 8);
+        const aiClub = nextClubs[p.clubId];
+        const isMajorT1 = aiClub && aiClub.tier === 1 && REGIONS[aiClub.regionId].category === 'MAJOR';
+        const baseGain = p.age <= 20 ? 14 + Math.floor(Math.random() * 10) : 6 + Math.floor(Math.random() * 8);
+        const aiGain = baseGain + (isMajorT1 ? 4 : 0);
         const capBase = p.potential === 'S' ? 960 : p.potential === 'A' ? 895 : p.potential === 'B' ? 820 : 750;
         const nextStats = { ...p.stats };
         for (const k of ['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const) {
@@ -2633,8 +2636,9 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         const sid = nextStarters[r];
         const sp = nextPlayers[sid];
         if (sp && sp.retiringThisYear && sp.age >= 28) {
-          const minOvr = c.tier === 1 ? 750 : c.tier === 2 ? 690 : 635;
-          const maxOvr = c.tier === 1 ? 835 : c.tier === 2 ? 765 : 710;
+          const isMajorT1 = c.tier === 1 && REGIONS[c.regionId].category === 'MAJOR';
+          const minOvr = isMajorT1 ? 785 : c.tier === 1 ? 750 : c.tier === 2 ? 690 : 635;
+          const maxOvr = isMajorT1 ? 865 : c.tier === 1 ? 835 : c.tier === 2 ? 765 : 710;
           const rookie = generatePlayer({
             role: r,
             regionId: c.regionId,

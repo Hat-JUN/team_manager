@@ -252,7 +252,8 @@ export function executeWeekdayCommand(
       ? 0.75
       : 1.0;
 
-    const totalMult = practiceMult * ageFactor * youngBonus * coachBonus * traitBonus * regionScale;
+    const rawMult = practiceMult * ageFactor * youngBonus * coachBonus * traitBonus * regionScale;
+    const totalMult = Math.min(3.0, rawMult);
     const nextStats = { ...p.stats };
     for (const k of keys) {
       const cap = getStatCap(p, k);
@@ -268,7 +269,7 @@ export function executeWeekdayCommand(
 
   if (command === 'TEAM_SCRIM') {
     for (const pid of rosterIds) {
-      let p = applyStatGain(nextPlayers[pid], ['TMF', 'MAC'], 3);
+      let p = applyStatGain(nextPlayers[pid], ['TMF', 'MAC'], 2);
       p = { ...p, fatigue: Math.min(100, p.fatigue + 12) };
       nextPlayers[pid] = p;
     }
@@ -282,21 +283,21 @@ export function executeWeekdayCommand(
       };
     }
     for (const pid of rosterIds) {
-      let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'TMF', 'MAC'], 5);
-      p = { ...p, fatigue: Math.min(100, p.fatigue + 18) };
+      let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'TMF', 'MAC'], 3);
+      p = { ...p, fatigue: Math.min(100, p.fatigue + 20) };
       nextPlayers[pid] = p;
     }
-    summary = '🔥 格上クラブとの特訓スクリムを実施！全能力が大きく成長しました（疲労+18）。';
+    summary = '🔥 格上クラブとの特訓スクリムを実施！全能力が大きく成長しました（疲労+20）。';
   } else if (command === 'INDIVIDUAL_DRILL') {
     for (const pid of rosterIds) {
-      let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'MOV'], 3);
-      p = { ...p, fatigue: Math.min(100, p.fatigue + 14) };
+      let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'MOV'], 2);
+      p = { ...p, fatigue: Math.min(100, p.fatigue + 15) };
       nextPlayers[pid] = p;
     }
     summary = '個人メカニクス特訓を実施し、LAN / MEC / MOV が向上しました。';
   } else if (command === 'TACTICAL_MEETING') {
     for (const pid of rosterIds) {
-      let p = applyStatGain(nextPlayers[pid], ['SUR', 'MAC'], 3);
+      let p = applyStatGain(nextPlayers[pid], ['SUR', 'MAC'], 2);
       p = { ...p, fatigue: Math.min(100, p.fatigue + 6) };
       nextPlayers[pid] = p;
     }
@@ -1241,7 +1242,7 @@ export function applyPostMatchProgression(
   const nextPlayers = { ...state.players };
   const logs = [...state.newsLog];
 
-  const baseMatchFatigue = format === 'Bo1' ? 6 : format === 'Bo3' ? 10 : 14;
+  const baseMatchFatigue = format === 'Bo1' ? 6 : format === 'Bo3' ? 10 : 16;
   const medFactor = 1 - (club.facilities.MEDICAL_CARE - 1) * (0.6 / 7);
   const matchFatigue = Math.max(2, Math.round(baseMatchFatigue * medFactor));
 
