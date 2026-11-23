@@ -889,25 +889,29 @@ export function poachPlayerFromClub(
     };
   }
 
-  const penaltyMult = myClub.clubPrestige >= sellerClub.clubPrestige ? 1.5 : 2.0;
+  const isOffseason = state.currentPhase === 'OFFSEASON';
+  const baseMult = myClub.clubPrestige >= sellerClub.clubPrestige ? 1.5 : 2.0;
+  // シーズン中の引き抜きは違約金2倍（3.0〜4.0倍）の重ペナルティ
+  const penaltyMult = isOffseason ? baseMult : baseMult * 2.0;
   const remainingContract = Math.max(1, target.contractYearsLeft) * target.salaryPerYear;
   const buyoutCost = Math.round(remainingContract * penaltyMult);
 
   if (myClub.funds < buyoutCost) {
     return {
       nextState: state,
-      message: `違約金 (${buyoutCost.toLocaleString()} Cr) が不足しています。`,
+      message: `${isOffseason ? '' : '【シーズン中違約金2倍】'}違約金 (${buyoutCost.toLocaleString()} Cr) が不足しています。`,
       success: false,
     };
   }
 
-  // 移籍意欲判定: 提示年俸が現在の1.15倍以上、またはクラブTierが上
-  const salaryAttractive = offerSalary >= target.salaryPerYear * 1.15;
+  // 移籍意欲判定: シーズン中は年俸1.30倍以上、オフは1.15倍以上が必要
+  const minSalaryMult = isOffseason ? 1.15 : 1.3;
+  const salaryAttractive = offerSalary >= target.salaryPerYear * minSalaryMult;
   const tierAttractive = myClub.tier < sellerClub.tier;
   if (!salaryAttractive && !tierAttractive && myClub.clubPrestige < sellerClub.clubPrestige - 10) {
     return {
       nextState: state,
-      message: `${target.name} はクラブ格・条件面を理由に移籍オファーを断りました（年俸1.15倍以上を提示してください）。`,
+      message: `${target.name} は条件面を理由に移籍オファーを断りました（年俸${minSalaryMult.toFixed(2)}倍以上が必要）。`,
       success: false,
     };
   }
@@ -952,13 +956,25 @@ export function poachPlayerFromClub(
   }
   nextClubs[sellerClub.id] = nextSeller;
 
-  // 獲得側クラブ
+  // 獲得側クラブ（シーズン中の強行引き抜きはファン人気-25 & チーム疲労+10）
   const nextMyClub: Club = {
     ...myClub,
     funds: myClub.funds - buyoutCost,
+    fanPopularity: isOffseason ? myClub.fanPopularity : Math.max(0, myClub.fanPopularity - 25),
     starterIds: { ...myClub.starterIds },
     subIds: [...myClub.subIds],
   };
+  if (!isOffseason) {
+    for (const r of ROLES) {
+      const sid = nextMyClub.starterIds[r];
+      if (sid && nextPlayers[sid]) {
+        nextPlayers[sid] = {
+          ...nextPlayers[sid],
+          fatigue: Math.min(100, nextPlayers[sid].fatigue + 10),
+        };
+      }
+    }
+  }
   if (replaceStarterRole) {
     const oldStarterId = nextMyClub.starterIds[replaceStarterRole];
     if (oldStarterId && nextPlayers[oldStarterId]) {
@@ -977,11 +993,15 @@ export function poachPlayerFromClub(
     contractYearsLeft: contractYears,
     joinedAge: target.age,
     yearsAtClub: 0,
+    fatigue: isOffseason ? 0 : Math.min(100, target.fatigue + 15),
+    condition: isOffseason ? 'NORMAL' : 'BAD',
     importPenaltyWeeks: isImport ? (myClub.staffIds.some((id) => state.staff[id]?.role === 'PR_INTERPRETER') ? 5 : 10) : 0,
     isScouted: true,
   };
 
-  const msg = `⚡ 電撃移籍成立！${sellerClub.shortName} から ${target.name} (OVR ${target.overall}) を違約金 ${buyoutCost.toLocaleString()} Cr で引き抜きました！`;
+  const msg = isOffseason
+    ? `⚡ 電撃移籍成立！${sellerClub.shortName} から ${target.name} (OVR ${target.overall}) を違約金 ${buyoutCost.toLocaleString()} Cr で獲得しました！`
+    : `⚠️ シーズン中強行引き抜き！${sellerClub.shortName} から ${target.name} を違約金 ${buyoutCost.toLocaleString()} Cr で獲得（ペナルティ: 人気-25 / 疲労+10）`;
   return {
     success: true,
     message: msg,

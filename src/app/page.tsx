@@ -769,6 +769,7 @@ export default function Home() {
             players={gameState.players}
             freeAgentIds={gameState.freeAgentIds}
             scoutPoolIds={gameState.scoutPoolIds}
+            currentPhase={gameState.currentPhase}
             onScoutPlayer={handleScoutPlayer}
             onSignPlayer={handleSignPlayer}
             onPoachPlayer={handlePoachPlayer}

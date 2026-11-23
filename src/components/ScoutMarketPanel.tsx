@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { REGIONS } from '@/data/regions';
-import { Club, Player, RegionId, Role } from '@/types/game';
+import { Club, Player, RegionId, Role, SeasonPhase } from '@/types/game';
 
 interface ScoutMarketPanelProps {
   club: Club;
@@ -10,6 +10,7 @@ interface ScoutMarketPanelProps {
   players: Record<string, Player>;
   freeAgentIds: string[];
   scoutPoolIds: string[];
+  currentPhase?: SeasonPhase;
   onScoutPlayer: (playerId: string) => void;
   onSignPlayer: (playerId: string, replaceStarterRole?: Role, contractYears?: number) => void;
   onPoachPlayer: (
@@ -26,6 +27,7 @@ export default function ScoutMarketPanel({
   players,
   freeAgentIds,
   scoutPoolIds,
+  currentPhase = 'OFFSEASON',
   onScoutPlayer,
   onSignPlayer,
   onPoachPlayer,
@@ -188,6 +190,11 @@ export default function ScoutMarketPanel({
 
       {tab === 'POACH' && (
         <div className="space-y-3">
+          {currentPhase !== 'OFFSEASON' && (
+            <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-700/60 text-xs text-rose-200">
+              ⚠️ <strong>シーズン中の強行引き抜きペナルティ適用中</strong>：オフシーズン以外の引き抜きは<strong>違約金2倍（3.0〜4.0倍）・年俸1.30倍要求・ファン人気 -25・チーム疲労 +10</strong> が発生します。
+            </div>
+          )}
           <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-1.5">
               {(Object.keys(REGIONS) as RegionId[]).map((rid) => {
@@ -230,9 +237,11 @@ export default function ScoutMarketPanel({
           <div className="space-y-2.5">
             {poachCandidates.map((p) => {
               const seller = clubs[p.clubId!];
-              const mult = club.clubPrestige >= (seller?.clubPrestige ?? 50) ? 1.5 : 2.0;
+              const isOffseason = currentPhase === 'OFFSEASON';
+              const baseMult = club.clubPrestige >= (seller?.clubPrestige ?? 50) ? 1.5 : 2.0;
+              const mult = isOffseason ? baseMult : baseMult * 2.0;
               const buyout = Math.round(Math.max(1, p.contractYearsLeft) * p.salaryPerYear * mult);
-              const offerSalary = Math.round(p.salaryPerYear * 1.2);
+              const offerSalary = Math.round(p.salaryPerYear * (isOffseason ? 1.2 : 1.3));
 
               return (
                 <div
