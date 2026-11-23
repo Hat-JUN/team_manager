@@ -2,7 +2,7 @@ import { generatePatchMeta } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
 import { simulateSeries } from '@/engine/matchEngine';
 import { advanceTier1Playoff } from '@/engine/playoffEngine';
-import { calcOverall, generateSplitMatchesForLeague } from '@/engine/worldGenerator';
+import { calcOverall, generatePlayer, generateSplitMatchesForLeague } from '@/engine/worldGenerator';
 import {
   ActiveInternationalTournament,
   Club,
@@ -2585,6 +2585,17 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
     for (const pid of Object.keys(nextPlayers)) {
       const p = { ...nextPlayers[pid] };
       p.age += 1;
+      if (p.clubId && p.clubId !== pClub.id && p.age <= 24) {
+        const aiGain = p.age <= 20 ? 12 + Math.floor(Math.random() * 10) : 5 + Math.floor(Math.random() * 8);
+        const capBase = p.potential === 'S' ? 960 : p.potential === 'A' ? 895 : p.potential === 'B' ? 820 : 750;
+        const nextStats = { ...p.stats };
+        for (const k of ['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const) {
+          const cap = p.statCaps?.[k] ?? capBase;
+          nextStats[k] = Math.min(cap, nextStats[k] + aiGain);
+        }
+        p.stats = nextStats;
+        p.overall = calcOverall(nextStats);
+      }
       if (p.age >= 27) {
         p.stats = {
           ...p.stats,
@@ -2610,6 +2621,39 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         if (p.contractYearsLeft > 0) p.contractYearsLeft -= 1;
       }
       nextPlayers[pid] = p;
+    }
+
+    // AIクラブの引退スターターを次世代ルーキーへ世代交代
+    for (const cid of Object.keys(nextClubs)) {
+      const c = nextClubs[cid];
+      if (c.isPlayerControlled) continue;
+      const nextStarters = { ...c.starterIds };
+      let changed = false;
+      for (const r of ROLES) {
+        const sid = nextStarters[r];
+        const sp = nextPlayers[sid];
+        if (sp && sp.retiringThisYear && sp.age >= 28) {
+          const minOvr = c.tier === 1 ? 750 : c.tier === 2 ? 690 : 635;
+          const maxOvr = c.tier === 1 ? 835 : c.tier === 2 ? 765 : 710;
+          const rookie = generatePlayer({
+            role: r,
+            regionId: c.regionId,
+            clubId: c.id,
+            minOvr,
+            maxOvr,
+            ageMin: 17,
+            ageMax: 19,
+            potential: c.tier === 1 ? (Math.random() < 0.4 ? 'S' : 'A') : c.tier === 2 ? 'A' : 'B',
+          });
+          nextPlayers[rookie.id] = rookie;
+          nextStarters[r] = rookie.id;
+          delete nextPlayers[sid];
+          changed = true;
+        }
+      }
+      if (changed) {
+        nextClubs[cid] = { ...c, starterIds: nextStarters };
+      }
     }
 
     for (const cid of Object.keys(nextClubs)) {
