@@ -9,6 +9,7 @@ import {
   generateStaffCandidate,
 } from '@/engine/worldGenerator';
 import {
+  Archetype,
   ChampionMasteryRank,
   Club,
   FacilityLevels,
@@ -201,6 +202,35 @@ function getRegionCommandScale(regionId: GameState['playerRegionId']): number {
   }
 }
 
+export const ARCHETYPE_LABELS: Record<Archetype, { name: string; focusLabel: string; stats: (keyof Player['stats'])[] }> = {
+  DIVE: { name: 'DIVE（突撃）', focusLabel: 'MOV / TMF', stats: ['MOV', 'TMF'] },
+  POKE: { name: 'POKE（遠距離）', focusLabel: 'LAN / SUR', stats: ['LAN', 'SUR'] },
+  PROTECT: { name: 'PROTECT（守護）', focusLabel: 'SUR / TMF', stats: ['SUR', 'TMF'] },
+  CONTROL: { name: 'CONTROL（視界）', focusLabel: 'MAC / TMF', stats: ['MAC', 'TMF'] },
+  SPLIT: { name: 'SPLIT（分断）', focusLabel: 'LAN / MAC', stats: ['LAN', 'MAC'] },
+};
+
+export function getClubStarterAvgOvr(state: GameState, club: Club): number {
+  const sum = ROLES.reduce((acc, r) => acc + (state.players[club.starterIds[r]]?.overall ?? 0), 0);
+  return sum / ROLES.length;
+}
+
+export function hasUpperScrimOpponent(state: GameState): boolean {
+  const playerClub = state.clubs[state.playerClubId];
+  if (!playerClub) return false;
+  const playerAvg = getClubStarterAvgOvr(state, playerClub);
+  const isInternational =
+    state.currentPhase === 'SPRING_CLASH' ||
+    state.currentPhase === 'MSI' ||
+    state.currentPhase === 'WORLDS';
+
+  return Object.values(state.clubs).some((c) => {
+    if (c.id === playerClub.id || c.isAcademyTeam) return false;
+    if (!isInternational && c.regionId !== playerClub.regionId) return false;
+    return getClubStarterAvgOvr(state, c) > playerAvg + 1;
+  });
+}
+
 /**
  * 平日コマンド実行（ターン最大1〜2回）
  */
@@ -208,7 +238,8 @@ export function executeWeekdayCommand(
   state: GameState,
   command: WeekdayCommandType,
   targetPlayerId?: string,
-  targetChampId?: string
+  targetChampId?: string,
+  targetArchetype?: Archetype
 ): { nextState: GameState; message: string; success: boolean } {
   if (state.commandsRemainingThisWeek <= 0) {
     return {
@@ -269,39 +300,73 @@ export function executeWeekdayCommand(
 
   if (command === 'TEAM_SCRIM') {
     for (const pid of rosterIds) {
-      let p = applyStatGain(nextPlayers[pid], ['TMF', 'MAC'], 2);
+      let p = applyStatGain(nextPlayers[pid], ['TMF', 'MAC'], 1.5);
       p = { ...p, fatigue: Math.min(100, p.fatigue + 12) };
       nextPlayers[pid] = p;
     }
-    summary = 'チームスクリムを実施し、全選手の TMF / MAC が成長しました。';
+    const nextBuff = Math.min(8, (nextClub.nextMatchScrimBuff ?? 0) + 3);
+    nextClub.nextMatchScrimBuff = nextBuff;
+    summary = `チームスクリムを実施！TMF / MAC が成長し、次戦チーム連携バフ +${nextBuff} を獲得。`;
   } else if (command === 'UPPER_SCRIM') {
-    if (club.facilities.PRACTICE_ROOM < 3) {
+    if (club.facilities.PRACTICE_ROOM < 4) {
       return {
         nextState: state,
-        message: '格上スクリムは練習ルーム Lv.3 以上で解禁されます。',
+        message: '格上スクリムは練習ルーム Lv.4 以上で解禁されます。',
         success: false,
       };
     }
+    if ((club.upperScrimCooldown ?? 0) > 0) {
+      return {
+        nextState: state,
+        message: `格上スクリムはクールダウン中です（あと ${club.upperScrimCooldown} 週）。`,
+        success: false,
+      };
+    }
+    if (!hasUpperScrimOpponent(state)) {
+      return {
+        nextState: state,
+        message: '現在、格上（自チームより平均OVRが高い）のスクリム相手がいません。',
+        success: false,
+      };
+    }
+    const scrimCost = 1000;
+    if (club.funds < scrimCost) {
+      return {
+        nextState: state,
+        message: `格上スクリムの遠征・謝礼費用 (${scrimCost.toLocaleString()} Cr) が不足しています。`,
+        success: false,
+      };
+    }
+    nextClub.funds -= scrimCost;
+    nextClub.upperScrimCooldown = 2;
     for (const pid of rosterIds) {
-      let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'TMF', 'MAC'], 3);
-      p = { ...p, fatigue: Math.min(100, p.fatigue + 20) };
+      let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'TMF', 'MAC'], 2);
+      p = { ...p, fatigue: Math.min(100, p.fatigue + 28) };
       nextPlayers[pid] = p;
     }
-    summary = '🔥 格上クラブとの特訓スクリムを実施！全能力が大きく成長しました（疲労+20）。';
+    summary = '🔥 格上クラブとの特訓スクリムを実施！全4能力が成長しました（-1,000 Cr / 疲労+28）。';
   } else if (command === 'INDIVIDUAL_DRILL') {
+    const pid = targetPlayerId && nextPlayers[targetPlayerId] ? targetPlayerId : club.starterIds.MID;
+    let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'MOV'], 4);
+    p = { ...p, fatigue: Math.min(100, p.fatigue + 18) };
+    nextPlayers[pid] = p;
+    summary = `🎯 ${p.name} の個人集中特訓を実施！LAN / MEC / MOV が大きく成長しました（${p.name} 疲労+18）。`;
+  } else if (command === 'TACTICAL_STYLE') {
+    const arch: Archetype = targetArchetype ?? state.currentPatch?.favoredArchetype ?? 'DIVE';
+    const info = ARCHETYPE_LABELS[arch];
+    const currentMastery = nextClub.tacticalMastery?.[arch] ?? 0;
+    const masteryGain = Math.max(8, Math.round(15 * labSpeedMult * regionScale));
+    const nextMastery = Math.min(100, currentMastery + masteryGain);
+    nextClub.tacticalMastery = {
+      ...(nextClub.tacticalMastery ?? {}),
+      [arch]: nextMastery,
+    };
     for (const pid of rosterIds) {
-      let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'MOV'], 2);
-      p = { ...p, fatigue: Math.min(100, p.fatigue + 15) };
+      let p = applyStatGain(nextPlayers[pid], info.stats, 1);
+      p = { ...p, fatigue: Math.min(100, p.fatigue + 10) };
       nextPlayers[pid] = p;
     }
-    summary = '個人メカニクス特訓を実施し、LAN / MEC / MOV が向上しました。';
-  } else if (command === 'TACTICAL_MEETING') {
-    for (const pid of rosterIds) {
-      let p = applyStatGain(nextPlayers[pid], ['SUR', 'MAC'], 2);
-      p = { ...p, fatigue: Math.min(100, p.fatigue + 6) };
-      nextPlayers[pid] = p;
-    }
-    summary = '戦術ミーティングを実施し、SUR / MAC とドラフト対応力が向上しました。';
+    summary = `📐 戦術スタイル特訓【${info.name}】を実施！戦術練度が ${currentMastery}% → ${nextMastery}% に上昇し、全選手の ${info.focusLabel} が成長しました。`;
   } else if (command === 'CHAMPION_GRIND') {
     const pid = targetPlayerId && nextPlayers[targetPlayerId] ? targetPlayerId : club.starterIds.MID;
     const p = { ...nextPlayers[pid] };
@@ -342,7 +407,7 @@ export function executeWeekdayCommand(
 
     for (const pid of rosterIds) {
       const p = { ...nextPlayers[pid] };
-      p.fatigue = Math.max(0, p.fatigue - 35);
+      p.fatigue = Math.max(0, p.fatigue - 38);
       p.condition = p.condition === 'SLUMP' || p.condition === 'BAD' ? 'NORMAL' : 'GOOD';
       if (p.traits.redTraits.length > 0 && Math.random() < clearChance) {
         const removed = p.traits.redTraits[0];
@@ -742,6 +807,9 @@ export function advanceWeek(state: GameState): GameState {
   }
 
   // 医療ケア室による疲労軽減 & 体調更新
+  if ((pClub.upperScrimCooldown ?? 0) > 0) {
+    pClub.upperScrimCooldown = Math.max(0, (pClub.upperScrimCooldown ?? 0) - 1);
+  }
   const medFactor = 1 - (pClub.facilities.MEDICAL_CARE - 1) * (0.6 / 7);
   for (const pid of rosterIds) {
     const p = { ...nextPlayers[pid] };
@@ -1310,6 +1378,13 @@ export function applyPostMatchProgression(
 
   return {
     ...state,
+    clubs: {
+      ...state.clubs,
+      [club.id]: {
+        ...club,
+        nextMatchScrimBuff: 0,
+      },
+    },
     players: nextPlayers,
     newsLog: logs,
   };

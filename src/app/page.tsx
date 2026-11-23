@@ -25,10 +25,12 @@ import {
   acceptSponsorOffer,
   advanceWeek,
   applyPostMatchProgression,
+  ARCHETYPE_LABELS,
   convertPlayerToCoach,
   executeWeekdayCommand,
   fireStaffMember,
   getPhaseLabel,
+  hasUpperScrimOpponent,
   hireStaffMember,
   poachPlayerFromClub,
   renewPlayerContract,
@@ -40,6 +42,7 @@ import {
 } from '@/engine/weeklyEngine';
 import { generateInitialWorld } from '@/engine/worldGenerator';
 import {
+  Archetype,
   FacilityType,
   GameState,
   RegionId,
@@ -56,12 +59,11 @@ const WEEKDAY_COMMANDS: {
   label: string;
   desc: string;
 }[] = [
-  { type: 'TEAM_SCRIM', label: 'チームスクリム', desc: '全選手の TMF / MAC 上昇 (疲労+12)' },
-  { type: 'UPPER_SCRIM', label: '格上スクリム (練習室Lv.3〜)', desc: '全能力を大きく成長させる特別練習 (疲労+18)' },
-  { type: 'INDIVIDUAL_DRILL', label: '個人メカニクス特訓', desc: '全選手の LAN / MEC / MOV 上昇 (疲労+14)' },
-  { type: 'CHAMPION_GRIND', label: 'チャンピオン特訓', desc: '指定選手のチャンプ熟練度ポイント獲得' },
-  { type: 'TACTICAL_MEETING', label: '戦術ミーティング', desc: 'SUR / MAC 上昇＆ドラフト力強化 (疲労+6)' },
-  { type: 'MENTAL_CARE', label: 'メンタル＆フィジカルケア', desc: '疲労大幅回復＆赤特消去チャンス' },
+  { type: 'TEAM_SCRIM', label: 'チームスクリム', desc: 'TMF / MAC 上昇＆次戦連携+3 (疲労+12)' },
+  { type: 'INDIVIDUAL_DRILL', label: '個人特訓', desc: '特訓対象1名の LAN / MEC / MOV 集中強化 (疲労+18)' },
+  { type: 'CHAMPION_GRIND', label: 'チャンピオン特訓', desc: '特訓対象1名のチャンプ熟練度ポイント獲得 (疲労+8)' },
+  { type: 'TACTICAL_STYLE', label: '戦術スタイル特訓', desc: '5戦術の練度UP＋対応能力微増 (疲労+10)' },
+  { type: 'MENTAL_CARE', label: '休養＆メンタルケア', desc: '疲労大幅回復(-38)＆赤特克服チャンス' },
   { type: 'STREAM_PR', label: '配信・ファン交流', desc: 'ファン人気度UP＆広報スポンサーノルマ消化' },
 ];
 
@@ -71,6 +73,7 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<DashboardTab>('WEEKLY');
   const [selectedGrindPlayerId, setSelectedGrindPlayerId] = useState<string>('');
   const [selectedGrindChampId, setSelectedGrindChampId] = useState<string>('');
+  const [selectedTactic, setSelectedTactic] = useState<Archetype>('DIVE');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [activeMatchModal, setActiveMatchModal] = useState<ScheduledMatch | null>(null);
   const [autoResultData, setAutoResultData] = useState<{
@@ -170,7 +173,13 @@ export default function Home() {
   const uncompletedPlayerMatches = thisWeekMatches.filter((m) => !m.isCompleted);
 
   const handleCommand = (cmd: WeekdayCommandType) => {
-    const res = executeWeekdayCommand(gameState, cmd, selectedGrindPlayerId, selectedGrindChampId);
+    const res = executeWeekdayCommand(
+      gameState,
+      cmd,
+      selectedGrindPlayerId,
+      selectedGrindChampId,
+      selectedTactic
+    );
     updateAndSave(res.nextState, res.message);
   };
 
@@ -664,31 +673,103 @@ export default function Home() {
                 </button>
               </section>
 
-              {/* 平日フェーズ（コンパクト3列グリッド） */}
+              {/* 平日フェーズ（コンパクト3列×2行グリッド） */}
               <section className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <h2 className="text-sm font-bold text-white">
                     平日フェーズ（最大{maxCmdsThisTurn}コマンド実行可能）
                   </h2>
                   <span className="text-[11px] text-slate-400">
-                    チャンプ特訓対象: <strong className="text-slate-200">{gameState.players[selectedGrindPlayerId]?.name}</strong>
+                    特訓対象:{' '}
+                    <strong className="text-slate-200">
+                      {gameState.players[selectedGrindPlayerId]?.name}
+                    </strong>
+                    {(playerClub.nextMatchScrimBuff ?? 0) > 0 && (
+                      <span className="ml-2 text-emerald-400">
+                        / 次戦連携 +{playerClub.nextMatchScrimBuff}
+                      </span>
+                    )}
                   </span>
                 </div>
                 <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
-                  {WEEKDAY_COMMANDS.map((cmd) => (
-                    <button
-                      key={cmd.type}
-                      type="button"
-                      disabled={
-                        gameState.commandsRemainingThisWeek <= 0 || gameState.isGameOver
-                      }
-                      onClick={() => handleCommand(cmd.type)}
-                      className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-amber-400/70 disabled:opacity-40 text-left transition-all cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      <p className="font-bold text-xs text-white">{cmd.label}</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">{cmd.desc}</p>
-                    </button>
-                  ))}
+                  {WEEKDAY_COMMANDS.map((cmd) => {
+                    const isDisabled =
+                      gameState.commandsRemainingThisWeek <= 0 || gameState.isGameOver;
+                    const upperReady =
+                      playerClub.facilities.PRACTICE_ROOM >= 4 &&
+                      (playerClub.upperScrimCooldown ?? 0) <= 0 &&
+                      hasUpperScrimOpponent(gameState) &&
+                      playerClub.funds >= 1000;
+                    const upperReason =
+                      playerClub.facilities.PRACTICE_ROOM < 4
+                        ? '練習室Lv.4〜'
+                        : (playerClub.upperScrimCooldown ?? 0) > 0
+                        ? `CD残${playerClub.upperScrimCooldown}週`
+                        : !hasUpperScrimOpponent(gameState)
+                        ? '格上なし'
+                        : playerClub.funds < 1000
+                        ? '資金不足'
+                        : '1,000Cr / 疲労+28';
+
+                    return (
+                      <div
+                        key={cmd.type}
+                        role="button"
+                        tabIndex={isDisabled ? -1 : 0}
+                        onClick={() => {
+                          if (!isDisabled) handleCommand(cmd.type);
+                        }}
+                        onKeyDown={(e) => {
+                          if (!isDisabled && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            handleCommand(cmd.type);
+                          }
+                        }}
+                        className={`p-2.5 rounded-xl bg-slate-900 border border-slate-800 transition-all text-left ${
+                          isDisabled
+                            ? 'opacity-40 cursor-not-allowed'
+                            : 'hover:border-amber-400/70 cursor-pointer'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <p className="font-bold text-xs text-white">{cmd.label}</p>
+                          {cmd.type === 'TEAM_SCRIM' && (
+                            <button
+                              type="button"
+                              disabled={isDisabled || !upperReady}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (!isDisabled && upperReady) handleCommand('UPPER_SCRIM');
+                              }}
+                              title={`格上スクリム (${upperReason})`}
+                              className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-[10px] font-bold text-amber-300 hover:bg-amber-500/30 disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                            >
+                              格上 ({upperReason})
+                            </button>
+                          )}
+                          {cmd.type === 'TACTICAL_STYLE' && (
+                            <select
+                              value={selectedTactic}
+                              onClick={(e) => e.stopPropagation()}
+                              onChange={(e) => setSelectedTactic(e.target.value as Archetype)}
+                              className="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-[10px] text-amber-300 font-semibold"
+                            >
+                              {(Object.keys(ARCHETYPE_LABELS) as Archetype[]).map((arch) => (
+                                <option key={arch} value={arch}>
+                                  {ARCHETYPE_LABELS[arch].name} ({playerClub.tacticalMastery?.[arch] ?? 0}%)
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">
+                          {cmd.type === 'TACTICAL_STYLE'
+                            ? `${ARCHETYPE_LABELS[selectedTactic].focusLabel}微増＋構成練度UP (疲労+10)`
+                            : cmd.desc}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             </div>

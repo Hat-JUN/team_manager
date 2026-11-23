@@ -332,10 +332,16 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
       }
     }
 
-    // 3. チームシナジー & 5すくみ & オブジェクト永続バフ
+    // 3. チームシナジー & 5すくみ & 戦術練度 & スクリム連携 & オブジェクト永続バフ
     let teamBuff = 0;
+    const clubObj = isBlue ? input.blueClub : input.redClub;
     if (turn >= 3) {
       teamBuff += synergyBonus + matchupBonus;
+      if (domArch && synergyBonus > 0) {
+        const mastery = clubObj.tacticalMastery?.[domArch] ?? 0;
+        teamBuff += Math.round(mastery / 12.5); // 練度100で最大+8
+      }
+      teamBuff += clubObj.nextMatchScrimBuff ?? 0;
     }
     if ((isBlue && blueHasBaron) || (!isBlue && redHasBaron)) {
       teamBuff += 30;

@@ -197,6 +197,12 @@ export interface Club {
   splitGameDiff: number;
   /** クラブ総合力目安 (AIクラブ簡易参照用) */
   clubPrestige: number; // 1-100
+  /** 戦術スタイル練度 (0-100) */
+  tacticalMastery?: Partial<Record<Archetype, number>>;
+  /** スクリムによる次戦チーム連携バフ */
+  nextMatchScrimBuff?: number;
+  /** 格上スクリムのクールダウン残ターン */
+  upperScrimCooldown?: number;
 }
 
 // ============================================================================
@@ -276,12 +282,12 @@ export interface ScheduledMatch {
 // ============================================================================
 
 export type WeekdayCommandType =
-  | 'TEAM_SCRIM'       // チームスクリム (TMF/MAC上昇)
-  | 'UPPER_SCRIM'      // 格上スクリム (練習ルームLv.3〜: 全能力高効率成長)
-  | 'INDIVIDUAL_DRILL' // 個人メカニクス特訓 (LAN/MEC/MOV上昇)
-  | 'CHAMPION_GRIND'   // チャンピオン特訓 (熟練度UP)
-  | 'TACTICAL_MEETING' // 戦術ミーティング (SUR/MAC & ドラフト予測UP)
-  | 'MENTAL_CARE'      // メンタル＆フィジカルケア (疲労回復 & 赤特消去)
+  | 'TEAM_SCRIM'       // チームスクリム (TMF/MAC上昇 + 次戦連携バフ)
+  | 'UPPER_SCRIM'      // 格上スクリム (練習ルームLv.4〜 & 格上存在時 & クールダウンあり)
+  | 'INDIVIDUAL_DRILL' // 個人特訓 (指定1名の LAN/MEC/MOV 集中強化)
+  | 'CHAMPION_GRIND'   // チャンピオン特訓 (指定1名の熟練度UP)
+  | 'TACTICAL_STYLE'   // 戦術スタイル特訓 (5戦術の練度UP + 対応能力微増)
+  | 'MENTAL_CARE'      // 休養＆メンタルケア (疲労回復 & 赤特消去)
   | 'STREAM_PR';       // 配信・ファン交流 (人気UP & PRノルマ消化)
 
 export interface DraftSelection {
