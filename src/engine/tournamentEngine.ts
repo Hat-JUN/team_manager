@@ -895,13 +895,22 @@ function startWorldsPhase(
   const worldsTeams: Club[] = [];
   let playerWorldsSeed = 99;
 
+  const majorRegionsAll = regionIds.filter((r) => REGIONS[r].category === 'MAJOR');
+  const minorRegionsAll = regionIds.filter((r) => REGIONS[r].category === 'MINOR');
+  const effectiveExtraMajors = Array.from(
+    new Set([...nextBonuses.worldsExtraMajorRegions, ...majorRegionsAll])
+  ).slice(0, 2);
+  const effectiveExtraMinors = Array.from(
+    new Set([...nextBonuses.worldsExtraMinorRegions, ...minorRegionsAll])
+  ).slice(0, 2);
+
   for (const rid of regionIds) {
     const reg = REGIONS[rid];
     const t1 = Object.values(nextClubs)
       .filter((c) => c.regionId === rid && c.tier === 1 && c.championshipPoints > 0)
       .sort((a, b) => b.championshipPoints - a.championshipPoints);
-    const hasMajorExtra = nextBonuses.worldsExtraMajorRegions.includes(rid);
-    const hasMinorExtra = nextBonuses.worldsExtraMinorRegions.includes(rid);
+    const hasMajorExtra = effectiveExtraMajors.includes(rid);
+    const hasMinorExtra = effectiveExtraMinors.includes(rid);
     const slots = reg.category === 'MAJOR' ? (hasMajorExtra ? 4 : 3) : hasMinorExtra ? 2 : 1;
     t1.slice(0, slots).forEach((c, idx) => {
       worldsTeams.push(c);
@@ -1169,11 +1178,7 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       state.currentPhase === 'SPLIT_1' ? 1 : state.currentPhase === 'SPLIT_2' ? 2 : 3;
     const isPlayoff = (m: ScheduledMatch) => m.competitionName.includes(`Split ${splitNum} プレイオフ`);
     const isRegular = (m: ScheduledMatch) =>
-      !isPlayoff(m) &&
-      (m.competitionName.includes(`Split ${splitNum}`) ||
-        m.competitionName.includes('スイスステージ') ||
-        m.competitionName.includes('登竜門グループ') ||
-        m.competitionName.includes('涅槃グループ'));
+      !isPlayoff(m) && isMatchInPhase(m, state.currentPhase);
 
     // まだプレイヤーの未消化レギュラー試合があるなら次ターンへ
     const playerRegRemaining = nextSchedule.filter(
@@ -1966,10 +1971,20 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         const champ = nextClubs[gf.winnerClubId];
         const runnerUpId = loserOf(gf);
         const runnerUp = nextClubs[runnerUpId];
-        const majors = [champ?.regionId, runnerUp?.regionId]
+        const rankedByIntl = [...nextActiveIntl.standings]
+          .sort((a, b) => (b.wins - b.losses) - (a.wins - a.losses))
+          .map((s) => nextClubs[s.clubId]?.regionId)
+          .filter((r): r is RegionId => Boolean(r));
+        const majors = [champ?.regionId, runnerUp?.regionId, ...rankedByIntl]
           .filter((r): r is RegionId => Boolean(r && REGIONS[r].category === 'MAJOR'));
+        const minors = rankedByIntl.filter((r) => REGIONS[r].category === 'MINOR');
         const extraMajors = Array.from(new Set([...nextBonuses.worldsExtraMajorRegions, ...majors])).slice(0, 2);
-        nextBonuses = { ...nextBonuses, worldsExtraMajorRegions: extraMajors };
+        const extraMinors = Array.from(new Set([...nextBonuses.worldsExtraMinorRegions, ...minors])).slice(0, 2);
+        nextBonuses = {
+          ...nextBonuses,
+          worldsExtraMajorRegions: extraMajors,
+          worldsExtraMinorRegions: extraMinors,
+        };
 
         let prize = 15000;
         if (gf.winnerClubId === pClub.id) prize = 80000;
