@@ -183,6 +183,26 @@ export default function MatchModal({
 
   const [currentGameResult, setCurrentGameResult] = useState<SingleGameResult | null>(null);
   const [lastPlayerPicks, setLastPlayerPicks] = useState<Partial<Record<Role, string>>>({});
+  const [revealedTurnCount, setRevealedTurnCount] = useState(1);
+  const [isAutoPlaying, setIsAutoPlaying] = useState(true);
+
+  const isPlaybackDone = currentGameResult
+    ? revealedTurnCount >= currentGameResult.turns.length
+    : false;
+
+  useEffect(() => {
+    if (!currentGameResult || !isAutoPlaying) return;
+    if (revealedTurnCount >= currentGameResult.turns.length) return;
+    const latest = currentGameResult.turns[revealedTurnCount - 1];
+    const hasCutIn = latest?.events.some(
+      (ev) => ev.startsWith('👑') || ev.startsWith('🔷') || ev.startsWith('⚠️')
+    );
+    const delay = hasCutIn ? 1400 : 850;
+    const timer = setTimeout(() => {
+      setRevealedTurnCount((c) => Math.min(currentGameResult.turns.length, c + 1));
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [currentGameResult, isAutoPlaying, revealedTurnCount]);
 
   const playerRoster = useMemo(() => {
     const r = {} as Record<Role, Player>;
@@ -465,6 +485,8 @@ export default function MatchModal({
     });
 
     setCurrentGameResult(result);
+    setRevealedTurnCount(1);
+    setIsAutoPlaying(true);
     if (result.winnerSide === 'BLUE') setHomeScore((s) => s + 1);
     else setAwayScore((s) => s + 1);
 
@@ -492,36 +514,45 @@ export default function MatchModal({
     onCompleteSeries(match.id, winnerId, homeScore, awayScore, lastPlayerPicks);
   };
 
-  const renderGoldGraph = (res: SingleGameResult) => {
+  const renderGoldGraph = (res: SingleGameResult, visibleCount: number) => {
     const width = 520;
     const height = 140;
     const padX = 36;
     const padY = 20;
+    const visibleTurns = res.turns.slice(0, visibleCount);
     const maxAbs = Math.max(3000, ...res.turns.map((t) => Math.abs(t.goldDiff)));
-    const points = res.turns.map((t, idx) => {
-      const x = padX + (idx / Math.max(1, res.turns.length - 1)) * (width - padX * 2);
+    const totalSlots = Math.max(1, res.turns.length - 1);
+    const points = visibleTurns.map((t, idx) => {
+      const x = padX + (idx / totalSlots) * (width - padX * 2);
       const y = height / 2 - (t.goldDiff / maxAbs) * (height / 2 - padY);
       return { x, y, turn: t.turn, goldDiff: t.goldDiff };
     });
     const polyline = points.map((p) => `${p.x},${p.y}`).join(' ');
+    const latest = visibleTurns[visibleTurns.length - 1];
 
     return (
       <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-        <div className="flex justify-between text-[11px] text-slate-400 mb-1">
+        <div className="flex justify-between items-center text-[11px] text-slate-400 mb-1">
           <span>{homeClub.shortName} 有利 (+Gold)</span>
-          <span className="font-semibold text-slate-200">ゴールド差推移グラフ</span>
+          <span className="font-semibold text-slate-200">
+            ゴールド差推移グラフ（Turn {visibleCount}/{res.turns.length}
+            {latest ? ` ｜ ${latest.goldDiff >= 0 ? '+' : ''}${latest.goldDiff.toLocaleString()}G` : ''}）
+          </span>
           <span>{awayClub.shortName} 有利 (-Gold)</span>
         </div>
         <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-36">
           <line x1={padX} y1={height / 2} x2={width - padX} y2={height / 2} stroke="#334155" strokeDasharray="4 4" />
           <polyline fill="none" stroke="#f59e0b" strokeWidth="3" points={polyline} />
-          {points.map((p) => (
-            <g key={p.turn}>
-              <circle cx={p.x} cy={p.y} r="4.5" fill={p.goldDiff >= 0 ? '#38bdf8' : '#fb7185'} />
-              <text x={p.x} y={height - 4} textAnchor="middle" fill="#94a3b8" fontSize="10">
-                T{p.turn}
+          {res.turns.map((t, idx) => {
+            const x = padX + (idx / totalSlots) * (width - padX * 2);
+            return (
+              <text key={`lbl_${t.turn}`} x={x} y={height - 4} textAnchor="middle" fill={idx < visibleCount ? '#94a3b8' : '#334155'} fontSize="10">
+                T{t.turn}
               </text>
-            </g>
+            );
+          })}
+          {points.map((p) => (
+            <circle key={p.turn} cx={p.x} cy={p.y} r="4.5" fill={p.goldDiff >= 0 ? '#38bdf8' : '#fb7185'} />
           ))}
         </svg>
       </div>
@@ -542,7 +573,9 @@ export default function MatchModal({
             <h2 className="text-xl font-bold text-white flex items-center gap-3 mt-0.5">
               <span className="text-sky-300">{homeClub.name}</span>
               <span className="px-3 py-0.5 rounded bg-slate-800 font-mono text-amber-300">
-                {homeScore} - {awayScore}
+                {currentGameResult && !isPlaybackDone
+                  ? `${homeScore - (currentGameResult.winnerSide === 'BLUE' ? 1 : 0)} - ${awayScore - (currentGameResult.winnerSide === 'RED' ? 1 : 0)}`
+                  : `${homeScore} - ${awayScore}`}
               </span>
               <span className="text-rose-300">{awayClub.name}</span>
             </h2>
@@ -884,74 +917,160 @@ export default function MatchModal({
               </div>
             </>
           ) : (
-            <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <span className="text-xs font-mono text-slate-400">
-                    Game {currentGameResult.gameNumber} 結果 ({currentGameResult.durationMinutes}分
-                    {currentGameResult.isEarlyWin ? ' / 25分早期決着' : ''}
-                    {currentGameResult.isOvertime ? ' / Turn 6延長戦' : ''})
-                  </span>
-                  <h3 className="text-lg font-bold text-amber-300 mt-0.5">
-                    勝者: {currentGameResult.winnerSide === 'BLUE' ? homeClub.name : awayClub.name}
-                  </h3>
-                </div>
-                <div className="flex flex-col text-xs gap-1">
-                  <div>
-                    <span className="text-sky-400 font-bold">{homeClub.shortName}: </span>
-                    {ROLES.map((r) => CHAMPION_MAP[currentGameResult.bluePicks[r]]?.name).join(' / ')}
-                  </div>
-                  <div>
-                    <span className="text-rose-400 font-bold">{awayClub.shortName}: </span>
-                    {ROLES.map((r) => CHAMPION_MAP[currentGameResult.redPicks[r]]?.name).join(' / ')}
-                  </div>
-                </div>
-              </div>
+            (() => {
+              const visibleTurns = currentGameResult.turns.slice(0, revealedTurnCount);
+              const latestTurn = visibleTurns[visibleTurns.length - 1];
+              const cutInEvents =
+                latestTurn?.events.filter(
+                  (ev) => ev.startsWith('👑') || ev.startsWith('🔷') || ev.startsWith('⚠️')
+                ) ?? [];
 
-              {renderGoldGraph(currentGameResult)}
-
-              <div className="space-y-2.5">
-                {currentGameResult.turns.map((t) => (
-                  <div key={t.turn} className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-amber-300">
-                        Turn {t.turn}（{t.minuteLabel}）: {t.title}
+              return (
+                <div className="space-y-3">
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="text-xs font-mono text-slate-400">
+                        Game {currentGameResult.gameNumber}{' '}
+                        {isPlaybackDone
+                          ? `結果 (${currentGameResult.durationMinutes}分${
+                              currentGameResult.isEarlyWin ? ' / 24分早期決着' : ''
+                            }${currentGameResult.isOvertime ? ' / Turn 11延長戦' : ''})`
+                          : `進行中 — ${latestTurn?.minuteLabel ?? ''}`}
                       </span>
-                      <span className="text-xs font-mono text-slate-300">
-                        スコア {homeClub.shortName} {t.blueScore} - {t.redScore} {awayClub.shortName} | ドラゴン {t.objectives.blueDragons}-{t.objectives.redDragons}
-                      </span>
+                      <h3 className="text-lg font-bold text-amber-300 mt-0.5">
+                        {isPlaybackDone
+                          ? `勝者: ${currentGameResult.winnerSide === 'BLUE' ? homeClub.name : awayClub.name}`
+                          : `Turn ${latestTurn?.turn}: ${latestTurn?.title}`}
+                      </h3>
                     </div>
-                    <ul className="space-y-1 text-xs text-slate-300">
-                      {t.events.map((ev, i) => (
-                        <li key={i} className={ev.startsWith('👑') ? 'text-amber-300 font-semibold' : ev.startsWith('⚠️') ? 'text-rose-300' : ''}>
-                          • {ev}
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="flex flex-col text-xs gap-1">
+                      <div>
+                        <span className="text-sky-400 font-bold">{homeClub.shortName}: </span>
+                        {ROLES.map((r) => CHAMPION_MAP[currentGameResult.bluePicks[r]]?.name).join(' / ')}
+                      </div>
+                      <div>
+                        <span className="text-rose-400 font-bold">{awayClub.shortName}: </span>
+                        {ROLES.map((r) => CHAMPION_MAP[currentGameResult.redPicks[r]]?.name).join(' / ')}
+                      </div>
+                    </div>
                   </div>
-                ))}
-              </div>
 
-              <div className="flex justify-end pt-2">
-                {seriesFinished ? (
-                  <button
-                    type="button"
-                    onClick={handleFinishSeries}
-                    className="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm cursor-pointer"
-                  >
-                    シリーズ結果を確定して戻る
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleNextGame}
-                    className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm cursor-pointer"
-                  >
-                    Game {gameNumber + 1} ドラフトへ進む
-                  </button>
-                )}
-              </div>
-            </div>
+                  {/* 再生コントロールバー */}
+                  {!isPlaybackDone && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                      <span className="text-xs text-slate-400 font-mono">
+                        試合経過を1ターンずつ再生中...
+                      </span>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setIsAutoPlaying((p) => !p)}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
+                        >
+                          {isAutoPlaying ? '⏸ 一時停止' : '▶ 自動再生'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRevealedTurnCount((c) =>
+                              Math.min(currentGameResult.turns.length, c + 1)
+                            )
+                          }
+                          className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white cursor-pointer"
+                        >
+                          次のターン ▶
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAutoPlaying(false);
+                            setRevealedTurnCount(currentGameResult.turns.length);
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-xs font-bold text-amber-300 cursor-pointer"
+                        >
+                          ⏭ 全ターン表示
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {renderGoldGraph(currentGameResult, revealedTurnCount)}
+
+                  {/* 能力発動カットイン演出 */}
+                  {cutInEvents.length > 0 && (
+                    <div className="space-y-1.5">
+                      {cutInEvents.map((ev, idx) => {
+                        const isGold = ev.startsWith('👑');
+                        const isRed = ev.startsWith('⚠️');
+                        return (
+                          <div
+                            key={`${latestTurn?.turn}_${idx}`}
+                            className={`px-4 py-2.5 rounded-xl border-2 font-bold text-xs shadow-lg flex items-center gap-2.5 animate-pulse ${
+                              isGold
+                                ? 'bg-amber-500/15 border-amber-400 text-amber-200'
+                                : isRed
+                                ? 'bg-rose-500/15 border-rose-500 text-rose-200'
+                                : 'bg-sky-500/15 border-sky-400 text-sky-200'
+                            }`}
+                          >
+                            <span className="px-2 py-0.5 rounded bg-slate-950/80 text-[10px] font-mono shrink-0">
+                              Turn {latestTurn?.turn} 能力発動！
+                            </span>
+                            <span>{ev}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {[...visibleTurns].reverse().map((t) => (
+                      <div key={t.turn} className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-amber-300">
+                            Turn {t.turn}（{t.minuteLabel}）: {t.title}
+                          </span>
+                          <span className="text-xs font-mono text-slate-300">
+                            スコア {homeClub.shortName} {t.blueScore} - {t.redScore} {awayClub.shortName} | ドラゴン {t.objectives.blueDragons}-{t.objectives.redDragons}
+                          </span>
+                        </div>
+                        <ul className="space-y-0.5 text-xs text-slate-300">
+                          {t.events.map((ev, i) => (
+                            <li key={i} className={ev.startsWith('👑') ? 'text-amber-300 font-semibold' : ev.startsWith('⚠️') ? 'text-rose-300' : ''}>
+                              • {ev}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex justify-end pt-1">
+                    {!isPlaybackDone ? (
+                      <span className="text-xs text-slate-500 font-mono">
+                        全ターン終了後に次へ進めます
+                      </span>
+                    ) : seriesFinished ? (
+                      <button
+                        type="button"
+                        onClick={handleFinishSeries}
+                        className="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm cursor-pointer"
+                      >
+                        シリーズ結果を確定して戻る
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleNextGame}
+                        className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm cursor-pointer"
+                      >
+                        Game {gameNumber + 1} ドラフトへ進む
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()
           )}
         </div>
       </div>
