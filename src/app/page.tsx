@@ -396,7 +396,7 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       {/* 上部ステータスバー */}
-      <header className="bg-slate-900 border-b border-slate-800 px-6 py-4">
+      <header className="bg-slate-900 border-b border-slate-800 px-5 py-2.5">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2.5">
@@ -489,8 +489,8 @@ export default function Home() {
       )}
 
       {/* ナビゲーションタブ */}
-      <nav className="bg-slate-900/60 border-b border-slate-800 px-6">
-        <div className="max-w-7xl mx-auto flex flex-wrap gap-2 py-2.5">
+      <nav className="bg-slate-900/60 border-b border-slate-800 px-5">
+        <div className="max-w-7xl mx-auto flex flex-wrap gap-1.5 py-1.5">
           {(
             [
               { id: 'WEEKLY', label: 'ターン進行 & 平日コマンド' },
@@ -518,27 +518,27 @@ export default function Home() {
       </nav>
 
       {/* メインエリア */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-4">
         {activeTab === 'WEEKLY' && (
-          <div className="grid lg:grid-cols-3 gap-6">
-            {/* 左2カラム: 平日コマンド & 今週のマッチ */}
-            <div className="lg:col-span-2 space-y-6">
+          <div className="grid lg:grid-cols-12 gap-4">
+            {/* 左9カラム: スタメン疲労 + パッチ + 試合/ターン進行 + 平日コマンド */}
+            <div className="lg:col-span-9 space-y-3">
               {/* スタメン疲労度サマリー & 現在パッチ */}
-              <section className="grid sm:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-                  <div className="flex justify-between items-center text-xs">
+              <section className="grid sm:grid-cols-2 gap-2.5">
+                <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5">
+                  <div className="flex justify-between items-center text-[11px]">
                     <span className="font-bold text-slate-200">スタメン疲労度・体調</span>
                     <span className="text-[10px] text-slate-400">60超でデバフ / 80超でスランプ</span>
                   </div>
-                  <div className="grid grid-cols-5 gap-1.5">
+                  <div className="grid grid-cols-5 gap-1">
                     {(['TOP', 'JG', 'MID', 'ADC', 'SUP'] as Role[]).map((r) => {
                       const p = gameState.players[playerClub.starterIds[r]];
                       if (!p) return null;
                       return (
-                        <div key={r} className="p-1.5 rounded bg-slate-950 border border-slate-800 text-center">
-                          <p className="text-[10px] font-mono text-slate-400">{r}</p>
-                          <p className="text-[11px] font-bold text-white truncate">{p.name}</p>
-                          <div className="w-full h-1.5 bg-slate-800 rounded-full mt-1 overflow-hidden">
+                        <div key={r} className="px-1.5 py-1 rounded bg-slate-950 border border-slate-800 text-center">
+                          <p className="text-[9px] font-mono text-slate-400">{r}</p>
+                          <p className="text-[10px] font-bold text-white truncate">{p.name}</p>
+                          <div className="w-full h-1 bg-slate-800 rounded-full mt-0.5 overflow-hidden">
                             <div
                               className={`h-full rounded-full ${
                                 p.fatigue > 80 ? 'bg-rose-500' : p.fatigue > 60 ? 'bg-amber-400' : 'bg-emerald-400'
@@ -546,7 +546,7 @@ export default function Home() {
                               style={{ width: `${Math.min(100, p.fatigue)}%` }}
                             />
                           </div>
-                          <p className="text-[10px] font-mono text-slate-300 mt-0.5">{p.fatigue}%</p>
+                          <p className="text-[9px] font-mono text-slate-300 mt-0.5">{p.fatigue}%</p>
                         </div>
                       );
                     })}
@@ -554,8 +554,8 @@ export default function Home() {
                 </div>
 
                 {gameState.currentPatch && (
-                  <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5">
-                    <div className="flex justify-between items-center text-xs">
+                  <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1">
+                    <div className="flex justify-between items-center text-[11px]">
                       <span className="font-bold text-amber-300">
                         🔧 Patch {gameState.currentPatch.version} ({gameState.currentPatch.label})
                       </span>
@@ -563,8 +563,8 @@ export default function Home() {
                         {gameState.currentPatch.favoredArchetype}環境
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-300 line-clamp-2">
-                      <span className="px-1 py-0.5 rounded bg-amber-500 text-slate-950 font-bold text-[10px] mr-1">
+                    <p className="text-[10px] text-slate-300 line-clamp-2">
+                      <span className="px-1 py-0.5 rounded bg-amber-500 text-slate-950 font-bold text-[9px] mr-1">
                         S (+16)
                       </span>
                       {gameState.currentPatch.buffedChampionIds
@@ -573,8 +573,8 @@ export default function Home() {
                         .filter(Boolean)
                         .join(', ')}
                     </p>
-                    <p className="text-[11px] text-slate-400 line-clamp-1">
-                      <span className="px-1 py-0.5 rounded bg-rose-500/25 text-rose-300 font-bold text-[10px] mr-1">
+                    <p className="text-[10px] text-slate-400 line-clamp-1">
+                      <span className="px-1 py-0.5 rounded bg-rose-500/25 text-rose-300 font-bold text-[9px] mr-1">
                         D (-16)
                       </span>
                       {gameState.currentPatch.nerfedChampionIds
@@ -587,16 +587,94 @@ export default function Home() {
                 )}
               </section>
 
-              <section className="space-y-3">
+              {/* 試合フェーズ & ターン進行バー（スクロール不要で即操作可能） */}
+              <section className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex-1 min-w-[260px]">
+                  <p className="text-[11px] font-bold text-slate-400 mb-1">試合フェーズ・公式戦</p>
+                  {thisWeekMatches.length === 0 ? (
+                    <p className="text-xs text-slate-300">
+                      このターンの公式戦はありません。コマンド消化後に次ターンへ進行できます。
+                    </p>
+                  ) : (
+                    thisWeekMatches.map((m) => {
+                      const home = gameState.clubs[m.homeClubId];
+                      const away = gameState.clubs[m.awayClubId];
+                      return (
+                        <div key={m.id} className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <p className="text-[10px] font-mono text-amber-400">
+                              {m.competitionName} ({m.format}
+                              {m.isHardFearless ? ' / ハードフィアレス' : ''})
+                            </p>
+                            <p className="text-sm font-bold text-white">
+                              {home.name} vs {away.name}
+                            </p>
+                          </div>
+                          {m.isCompleted ? (
+                            <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-emerald-300 font-mono text-xs font-bold">
+                              終了 ({m.homeScore} - {m.awayScore})
+                            </span>
+                          ) : (
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                disabled={
+                                  gameState.isGameOver ||
+                                  gameState.commandsRemainingThisWeek > 0
+                                }
+                                onClick={() => setActiveMatchModal(m)}
+                                className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
+                              >
+                                ドラフト＆試合へ
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  gameState.isGameOver ||
+                                  gameState.commandsRemainingThisWeek > 0
+                                }
+                                onClick={() => handleAutoDraftMatch(m)}
+                                className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
+                              >
+                                お任せドラフトで結果を見る
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={
+                    gameState.isGameOver ||
+                    gameState.commandsRemainingThisWeek > 0 ||
+                    uncompletedPlayerMatches.length > 0
+                  }
+                  onClick={handleAdvanceWeek}
+                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-bold text-xs shrink-0 cursor-pointer disabled:cursor-not-allowed shadow-lg shadow-indigo-600/20"
+                >
+                  {gameState.commandsRemainingThisWeek > 0
+                    ? `コマンド残 ${gameState.commandsRemainingThisWeek} 回`
+                    : uncompletedPlayerMatches.length > 0
+                    ? `公式戦 残 ${uncompletedPlayerMatches.length} 試合`
+                    : 'ターンを終えて次へ進む ▶'}
+                </button>
+              </section>
+
+              {/* 平日フェーズ（コンパクト3列グリッド） */}
+              <section className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-bold text-white">
+                  <h2 className="text-sm font-bold text-white">
                     平日フェーズ（最大{maxCmdsThisTurn}コマンド実行可能）
                   </h2>
-                  <span className="text-xs text-slate-400">
-                    チャンプ特訓対象: {gameState.players[selectedGrindPlayerId]?.name}
+                  <span className="text-[11px] text-slate-400">
+                    チャンプ特訓対象: <strong className="text-slate-200">{gameState.players[selectedGrindPlayerId]?.name}</strong>
                   </span>
                 </div>
-                <div className="grid sm:grid-cols-2 gap-3">
+                <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
                   {WEEKDAY_COMMANDS.map((cmd) => (
                     <button
                       key={cmd.type}
@@ -605,117 +683,29 @@ export default function Home() {
                         gameState.commandsRemainingThisWeek <= 0 || gameState.isGameOver
                       }
                       onClick={() => handleCommand(cmd.type)}
-                      className="p-4 rounded-xl bg-slate-900 border border-slate-800 hover:border-amber-400/70 disabled:opacity-40 text-left transition-all cursor-pointer disabled:cursor-not-allowed"
+                      className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-amber-400/70 disabled:opacity-40 text-left transition-all cursor-pointer disabled:cursor-not-allowed"
                     >
-                      <p className="font-bold text-sm text-white">{cmd.label}</p>
-                      <p className="text-xs text-slate-400 mt-1">{cmd.desc}</p>
+                      <p className="font-bold text-xs text-white">{cmd.label}</p>
+                      <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">{cmd.desc}</p>
                     </button>
                   ))}
                 </div>
               </section>
-
-              <section className="space-y-3">
-                <h2 className="text-lg font-bold text-white">試合フェーズ・公式戦</h2>
-                {thisWeekMatches.length === 0 ? (
-                  <div className="p-5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-400">
-                    このターンの公式戦はありません。「ターンを終えて次へ進む」で次ターンへ進行できます。
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {thisWeekMatches.map((m) => {
-                      const home = gameState.clubs[m.homeClubId];
-                      const away = gameState.clubs[m.awayClubId];
-                      return (
-                        <div
-                          key={m.id}
-                          className="p-4 rounded-xl bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-3"
-                        >
-                          <div>
-                            <p className="text-[11px] font-mono text-amber-400">
-                              {m.competitionName} ({m.format}
-                              {m.isHardFearless ? ' / ハードフィアレス' : ''})
-                            </p>
-                            <p className="text-base font-bold text-white mt-0.5">
-                              {home.name} vs {away.name}
-                            </p>
-                          </div>
-                          {m.isCompleted ? (
-                            <span className="px-3 py-1.5 rounded-lg bg-slate-800 text-emerald-300 font-mono text-xs font-bold">
-                              終了 ({m.homeScore} - {m.awayScore})
-                            </span>
-                          ) : (
-                            <div className="flex flex-col items-end gap-1.5">
-                              <div className="flex flex-wrap gap-2">
-                                <button
-                                  type="button"
-                                  disabled={
-                                    gameState.isGameOver ||
-                                    gameState.commandsRemainingThisWeek > 0
-                                  }
-                                  onClick={() => setActiveMatchModal(m)}
-                                  className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
-                                >
-                                  ドラフト＆試合へ
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={
-                                    gameState.isGameOver ||
-                                    gameState.commandsRemainingThisWeek > 0
-                                  }
-                                  onClick={() => handleAutoDraftMatch(m)}
-                                  className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
-                                >
-                                  お任せドラフトで結果を見る
-                                </button>
-                              </div>
-                              {gameState.commandsRemainingThisWeek > 0 && (
-                                <span className="text-[10px] text-amber-300">
-                                  ※先に平日コマンドを消化してください（残 {gameState.commandsRemainingThisWeek} 回）
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                <div className="pt-2 flex flex-col items-end gap-1.5">
-                  <button
-                    type="button"
-                    disabled={
-                      gameState.isGameOver ||
-                      gameState.commandsRemainingThisWeek > 0 ||
-                      uncompletedPlayerMatches.length > 0
-                    }
-                    onClick={handleAdvanceWeek}
-                    className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-bold text-sm cursor-pointer disabled:cursor-not-allowed shadow-lg shadow-indigo-600/20"
-                  >
-                    {gameState.commandsRemainingThisWeek > 0
-                      ? `平日コマンドを実行してください (残 ${gameState.commandsRemainingThisWeek} 回)`
-                      : uncompletedPlayerMatches.length > 0
-                      ? `今ターンの公式戦をすべて完了してください (残 ${uncompletedPlayerMatches.length} 試合)`
-                      : 'ターンを終えて次へ進む'}
-                  </button>
-                </div>
-              </section>
             </div>
 
-            {/* 右カラム: クラブニュース & 週次ログ */}
-            <aside className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col max-h-[560px]">
-              <h2 className="text-sm font-bold text-white mb-3 pb-2 border-b border-slate-800">
+            {/* 右3カラム: クラブニュース & ターンログ */}
+            <aside className="lg:col-span-3 bg-slate-900 border border-slate-800 rounded-xl p-3 flex flex-col max-h-[460px]">
+              <h2 className="text-xs font-bold text-white mb-2 pb-1.5 border-b border-slate-800">
                 クラブ活動ログ
               </h2>
-              <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+              <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
                 {gameState.newsLog.map((n, idx) => (
                   <div
                     key={idx}
-                    className="p-2.5 rounded-lg bg-slate-950 border border-slate-800/80 text-xs"
+                    className="p-2 rounded-lg bg-slate-950 border border-slate-800/80 text-[11px]"
                   >
-                    <span className="font-mono text-[10px] text-slate-500 mr-1.5">
-                      [{n.year} W{n.week}]
+                    <span className="font-mono text-[10px] text-slate-500 mr-1">
+                      [{n.year} T{n.week}]
                     </span>
                     <span className="text-slate-200">{n.message}</span>
                   </div>
