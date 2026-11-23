@@ -420,24 +420,26 @@ function startSpringClashPhase(
     const opp2 = champions.find((c) => c.id !== pClub.id && c.id !== opp1.id) ?? opp1;
 
     if (region.category === 'MINOR') {
+      const minorOpps = minorChamps.filter((c) => c.id !== pClub.id);
       const activeIntl: ActiveInternationalTournament = {
         name: 'Spring Clash',
         step: 1,
-        stepLabel: 'STEP 1: プレイイン (マイナー6チーム → 2チーム突破)',
+        stepLabel: 'STEP 1: プレイイン (マイナー6チームBo1総当たり → 上位2チーム突破)',
         isHardFearless: false,
         standings: [
           ...minorChamps.map((c) => ({ clubId: c.id, group: 'Play-In (6チーム→2突破)', wins: 0, losses: 0, status: 'PLAYING' as const })),
           ...majorChamps.map((c) => ({ clubId: c.id, group: 'メイングループ直行 (メジャー6)', wins: 0, losses: 0, status: 'QUALIFIED' as const })),
         ],
       };
-      nextSchedule.push(
-        makeMatch(1, 'Spring Clash STEP1 プレイイン第1戦 (Bo1)', pClub.id, opp1.id, 'Bo1', false),
-        makeMatch(2, 'Spring Clash STEP1 プレイイン第2戦 (Bo1)', pClub.id, opp2.id, 'Bo1', false)
-      );
+      minorOpps.forEach((mOpp, idx) => {
+        nextSchedule.push(
+          makeMatch(idx + 1, `Spring Clash STEP1 プレイイン第${idx + 1}戦 (Bo1)`, pClub.id, mOpp.id, 'Bo1', false)
+        );
+      });
       logs.unshift({
         week: 1,
         year: state.year,
-        message: `🌍 ${pClub.name} が『Spring Clash』STEP1 プレイインへ出場！（Bo1×2戦）`,
+        message: `🌍 ${pClub.name} が『Spring Clash』STEP1 プレイインへ出場！（マイナー6チームBo1総当たり）`,
         type: 'AWARD',
       });
       return {
@@ -658,9 +660,11 @@ function startMsiPhase(
           ...directSwissClubs.map((c) => ({ clubId: c.id, group: 'メイン・スイス直行 (10チーム)', wins: 0, losses: 0, status: 'QUALIFIED' as const })),
         ],
       };
+      const piOpp1 = playInClubs.find((c) => c.id !== pClub.id) ?? opp1;
+      const piOpp2 = playInClubs.find((c) => c.id !== pClub.id && c.id !== piOpp1.id) ?? opp2;
       nextSchedule.push(
-        makeMatch(1, 'MSI STEP1 プレイイン第1戦 (Bo1)', pClub.id, opp1.id, 'Bo1', false),
-        makeMatch(2, 'MSI STEP1 プレイイン第2戦 (Bo1)', pClub.id, opp2.id, 'Bo1', false)
+        makeMatch(1, 'MSI STEP1 プレイイン第1戦 (Bo1)', pClub.id, piOpp1.id, 'Bo1', false),
+        makeMatch(2, 'MSI STEP1 プレイイン第2戦 (Bo1)', pClub.id, piOpp2.id, 'Bo1', false)
       );
       logs.unshift({
         week: 1,
@@ -1477,7 +1481,18 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         (m) => m.competitionName.includes('Spring Clash STEP1') && m.isCompleted && (m.homeClubId === pClub.id || m.awayClubId === pClub.id)
       );
       const wins = piDone.filter((m) => m.winnerClubId === pClub.id).length;
-      if (wins >= 1) {
+      const piRes = makeIntlStandings(
+        nextActiveIntl.standings.filter((s) => s.group.includes('Play-In')).map((s) => nextClubs[s.clubId]).filter(Boolean),
+        'Play-In',
+        5,
+        2,
+        nextClubs,
+        pClub.id,
+        wins,
+        piDone.length - wins
+      );
+      const playerQualifiedPi = piRes.find((e) => e.clubId === pClub.id)?.status === 'QUALIFIED';
+      if (playerQualifiedPi) {
         const opp1 = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId) ?? pClub;
         const opp2 = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId && c.id !== opp1.id) ?? opp1;
         const nextW = state.currentWeek + 1;
@@ -1488,16 +1503,6 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         if (region.category === 'MINOR' && !nextBonuses.msiExemptMinorRegions.includes(pClub.regionId)) {
           nextBonuses = { ...nextBonuses, msiExemptMinorRegions: [...nextBonuses.msiExemptMinorRegions, pClub.regionId] };
         }
-        const piRes = makeIntlStandings(
-          nextActiveIntl.standings.filter((s) => s.group.includes('Play-In')).map((s) => nextClubs[s.clubId]).filter(Boolean),
-          'Play-In',
-          5,
-          2,
-          nextClubs,
-          pClub.id,
-          wins,
-          piDone.length - wins
-        );
         const majorDirect = nextActiveIntl.standings
           .filter((s) => s.group.includes('メイングループ直行'))
           .map((s) => nextClubs[s.clubId])
