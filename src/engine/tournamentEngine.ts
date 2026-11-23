@@ -233,22 +233,68 @@ function simulateMatchInPlace(
 function makeIntlStandings(
   teams: Club[],
   groupName: string,
-  totalGames: number,
+  _totalGames: number,
   qualifyCount: number,
   clubsMap: Record<string, Club>,
   playerClubId: string,
   playerOverrideWins?: number,
   playerOverrideLosses?: number
 ): InternationalStandingEntry[] {
-  const avg = teams.reduce((s, c) => s + c.clubPrestige, 0) / Math.max(1, teams.length);
-  const entries = teams.map((c) => {
-    if (c.id === playerClubId && playerOverrideWins !== undefined && playerOverrideLosses !== undefined) {
-      return { clubId: c.id, group: groupName, wins: playerOverrideWins, losses: playerOverrideLosses, status: 'PLAYING' as const };
+  const winsMap: Record<string, number> = {};
+  const lossesMap: Record<string, number> = {};
+  for (const c of teams) {
+    winsMap[c.id] = 0;
+    lossesMap[c.id] = 0;
+  }
+
+  const hasPlayerOverride =
+    teams.some((c) => c.id === playerClubId) &&
+    playerOverrideWins !== undefined &&
+    playerOverrideLosses !== undefined;
+
+  let pWinsLeft = playerOverrideWins ?? 0;
+  let pLossesLeft = playerOverrideLosses ?? 0;
+
+  for (let i = 0; i < teams.length; i++) {
+    for (let j = i + 1; j < teams.length; j++) {
+      const a = teams[i];
+      const b = teams[j];
+      let aWins: boolean;
+
+      if (hasPlayerOverride && (a.id === playerClubId || b.id === playerClubId)) {
+        const playerIsA = a.id === playerClubId;
+        if (pWinsLeft > 0) {
+          aWins = playerIsA;
+          pWinsLeft--;
+        } else if (pLossesLeft > 0) {
+          aWins = !playerIsA;
+          pLossesLeft--;
+        } else {
+          const probA = Math.max(0.18, Math.min(0.82, 0.5 + (a.clubPrestige - b.clubPrestige) / 40));
+          aWins = Math.random() < probA;
+        }
+      } else {
+        const probA = Math.max(0.18, Math.min(0.82, 0.5 + (a.clubPrestige - b.clubPrestige) / 40));
+        aWins = Math.random() < probA;
+      }
+
+      if (aWins) {
+        winsMap[a.id] += 1;
+        lossesMap[b.id] += 1;
+      } else {
+        winsMap[b.id] += 1;
+        lossesMap[a.id] += 1;
+      }
     }
-    const wr = Math.max(0.15, Math.min(0.88, 0.5 + (c.clubPrestige - avg) / 35 + (Math.random() - 0.5) * 0.25));
-    const w = Math.round(totalGames * wr);
-    return { clubId: c.id, group: groupName, wins: w, losses: Math.max(0, totalGames - w), status: 'PLAYING' as const };
-  });
+  }
+
+  const entries = teams.map((c) => ({
+    clubId: c.id,
+    group: groupName,
+    wins: winsMap[c.id],
+    losses: lossesMap[c.id],
+    status: 'PLAYING' as const,
+  }));
   entries.sort((a, b) => b.wins - a.wins || (clubsMap[b.clubId]?.clubPrestige ?? 0) - (clubsMap[a.clubId]?.clubPrestige ?? 0));
   return entries.map((e, idx) => ({
     ...e,
