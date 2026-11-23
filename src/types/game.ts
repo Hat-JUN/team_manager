@@ -293,7 +293,7 @@ export interface DraftSelection {
 }
 
 export interface MatchTurnLog {
-  turn: 1 | 2 | 3 | 4 | 5 | 6;
+  turn: number;
   minuteLabel: string;
   title: string;
   blueScore: number;

@@ -58,38 +58,38 @@ function getConditionModifier(cond: PlayerCondition): number {
 }
 
 function getSpikeBonus(spike: PowerSpike, turn: number): number {
-  if (turn === 1) {
-    if (spike === 'EARLY') return 15;
+  if (turn <= 2) {
+    if (spike === 'EARLY') return turn === 1 ? 15 : 12;
     if (spike === 'EARLY_MID') return 10;
     if (spike === 'LATE') return -8;
     return 0;
   }
-  if (turn === 2) {
+  if (turn <= 4) {
     if (spike === 'EARLY_MID') return 12;
     if (spike === 'MID') return 10;
-    if (spike === 'EARLY') return 8;
+    if (spike === 'EARLY') return 6;
     if (spike === 'MID_LATE') return 4;
     return -4;
   }
-  if (turn === 3) {
+  if (turn <= 6) {
     if (spike === 'MID') return 14;
     if (spike === 'MID_LATE') return 8;
     if (spike === 'EARLY_MID') return 6;
     return 0;
   }
-  if (turn === 4) {
+  if (turn <= 8) {
     if (spike === 'LATE') return 18;
     if (spike === 'MID_LATE') return 12;
     if (spike === 'EARLY') return -8;
     return 2;
   }
-  if (turn === 5) {
+  if (turn <= 10) {
     if (spike === 'LATE') return 26;
     if (spike === 'MID_LATE') return 15;
     if (spike === 'EARLY') return -12;
     return 0;
   }
-  // Turn 6 延長戦
+  // Turn 11 延長戦
   if (spike === 'LATE') return 30;
   if (spike === 'MID_LATE') return 18;
   return 0;
@@ -157,7 +157,7 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
 
   const calcSideTurnPower = (
     side: 'BLUE' | 'RED',
-    turn: 1 | 2 | 3 | 4 | 5 | 6,
+    turn: number,
     logs: string[]
   ): number => {
     const isBlue = side === 'BLUE';
@@ -187,11 +187,11 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
     const mac = calcTeamAverageStat(roster, 'MAC');
 
     let baseScore = 0;
-    if (turn === 1) baseScore = (lan * 0.55 + mov * 0.3 + mec * 0.15) / 4;
-    else if (turn === 2) baseScore = (lan * 0.35 + mac * 0.35 + mov * 0.3) / 4;
-    else if (turn === 3) baseScore = (mac * 0.45 + tmf * 0.4 + sur * 0.15) / 4;
-    else if (turn === 4) baseScore = (tmf * 0.55 + sur * 0.3 + mac * 0.15) / 4;
-    else if (turn === 5) baseScore = (tmf * 0.5 + mec * 0.35 + sur * 0.15) / 4;
+    if (turn <= 2) baseScore = (lan * 0.55 + mov * 0.3 + mec * 0.15) / 4;
+    else if (turn <= 4) baseScore = (lan * 0.35 + mac * 0.35 + mov * 0.3) / 4;
+    else if (turn <= 6) baseScore = (mac * 0.45 + tmf * 0.4 + sur * 0.15) / 4;
+    else if (turn <= 8) baseScore = (tmf * 0.55 + sur * 0.3 + mac * 0.15) / 4;
+    else if (turn <= 10) baseScore = (tmf * 0.5 + mec * 0.35 + sur * 0.15) / 4;
     else baseScore = (tmf * 0.4 + mec * 0.35 + mac * 0.25) / 4;
 
     // 2. ドラフト補正・コンディション・疲労・スパイク（5人平均）
@@ -354,15 +354,20 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
   let isOvertime = false;
 
   const turnConfigs: {
-    turn: 1 | 2 | 3 | 4 | 5;
+    turn: number;
     minuteLabel: string;
     title: string;
   }[] = [
-    { turn: 1, minuteLabel: '0〜10分', title: 'レーン戦＆1stドラゴン' },
-    { turn: 2, minuteLabel: '10〜20分', title: 'ヘラルド＆2ndドラゴン' },
-    { turn: 3, minuteLabel: '20〜25分', title: '3rdドラゴン＆1stバロン' },
-    { turn: 4, minuteLabel: '25〜32分', title: 'ドラゴンソウル決戦' },
-    { turn: 5, minuteLabel: '32〜38分', title: 'エルダー＆最終集団戦' },
+    { turn: 1, minuteLabel: '0〜4分', title: '序盤レーン戦＆ジャングルルート' },
+    { turn: 2, minuteLabel: '4〜8分', title: '1stドラゴン＆ヴォイドグラブ攻防' },
+    { turn: 3, minuteLabel: '8〜12分', title: 'ガンク＆タワープレート争奪' },
+    { turn: 4, minuteLabel: '12〜16分', title: 'ヘラルド＆2ndドラゴン戦' },
+    { turn: 5, minuteLabel: '16〜20分', title: 'ミッドタワー攻防＆中盤ローテーション' },
+    { turn: 6, minuteLabel: '20〜24分', title: '3rdドラゴン＆視界主導権争い' },
+    { turn: 7, minuteLabel: '24〜28分', title: 'バロンナッシャー決戦' },
+    { turn: 8, minuteLabel: '28〜32分', title: 'ドラゴンソウル＆インヒビター攻防' },
+    { turn: 9, minuteLabel: '32〜36分', title: '2ndバロン＆敵陣ジャングル制圧' },
+    { turn: 10, minuteLabel: '36〜40分', title: 'エルダー＆最終集団戦' },
   ];
 
   for (const cfg of turnConfigs) {
@@ -375,7 +380,7 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
     const rPower = calcSideTurnPower('RED', cfg.turn, events);
     const diff = bPower - rPower;
 
-    let turnGain = Math.round(Math.abs(diff) * 1.15) + 8;
+    let turnGain = Math.round(Math.abs(diff) * 0.65) + 4;
     const blueWonTurn = diff >= 0;
 
     // 特殊効果: レーンの暴君 / CSマシーン
@@ -405,8 +410,7 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
     let soulWinner: 'BLUE' | 'RED' | undefined;
     let elderWinner: 'BLUE' | 'RED' | undefined;
 
-    if (cfg.turn === 1 || cfg.turn === 2) {
-      // ドラゴン & ヘラルド
+    if (cfg.turn === 2 || cfg.turn === 4 || cfg.turn === 6) {
       let objBlue = blueWonTurn;
       const loserJg = objBlue ? redRoster.JG : blueRoster.JG;
       if (Math.abs(diff) < 12 && hasTrait(loserJg, 'スマイト巧者') && Math.random() < 0.15) {
@@ -415,14 +419,11 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
       }
       if (objBlue) blueDragons++;
       else redDragons++;
-      if (cfg.turn === 2) heraldWinner = objBlue ? 'BLUE' : 'RED';
-      events.push(
-        `${objBlue ? input.blueClub.shortName : input.redClub.shortName} がターン主導権を握り、${
-          cfg.turn === 1 ? '1stドラゴン' : 'ヘラルド＆2ndドラゴン'
-        }を獲得！`
-      );
-    } else if (cfg.turn === 3) {
-      // バロン戦（スティール判定あり）
+      if (cfg.turn === 4) heraldWinner = objBlue ? 'BLUE' : 'RED';
+      const objLabel =
+        cfg.turn === 2 ? '1stドラゴン' : cfg.turn === 4 ? 'ヘラルド＆2ndドラゴン' : '3rdドラゴン';
+      events.push(`${objBlue ? input.blueClub.shortName : input.redClub.shortName} が主導権を握り、${objLabel}を獲得！`);
+    } else if (cfg.turn === 7 || cfg.turn === 9) {
       let baronBlue = blueWonTurn;
       const loserJg = baronBlue ? redRoster.JG : blueRoster.JG;
       if (hasTrait(loserJg, 'バロン・スティール神') && Math.random() < 0.25) {
@@ -430,17 +431,10 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
         events.push(`👑 驚愕！！ ${loserJg.name} が【バロン・スティール神】を発動しバロンを強奪！！`);
       }
       baronWinner = baronBlue ? 'BLUE' : 'RED';
-      if (baronBlue) {
-        blueHasBaron = true;
-        blueDragons++;
-      } else {
-        redHasBaron = true;
-        redDragons++;
-      }
-      events.push(
-        `${baronBlue ? input.blueClub.shortName : input.redClub.shortName} がバロンナッシャーを討伐（戦闘力+30）！`
-      );
-    } else if (cfg.turn === 4) {
+      if (baronBlue) blueHasBaron = true;
+      else redHasBaron = true;
+      events.push(`${baronBlue ? input.blueClub.shortName : input.redClub.shortName} がバロンナッシャーを討伐（戦闘力+30）！`);
+    } else if (cfg.turn === 8) {
       if (blueWonTurn) {
         blueDragons++;
         if (blueDragons >= 4 && !blueHasSoul && !redHasSoul) {
@@ -460,7 +454,7 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
           events.push(`${input.redClub.shortName} が集団戦を制しドラゴン獲得！`);
         }
       }
-    } else if (cfg.turn === 5) {
+    } else if (cfg.turn === 10) {
       let elderBlue = blueWonTurn;
       const loserJg = elderBlue ? redRoster.JG : blueRoster.JG;
       if (hasTrait(loserJg, 'バロン・スティール神') && Math.random() < 0.25) {
@@ -470,9 +464,9 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
       elderWinner = elderBlue ? 'BLUE' : 'RED';
       if (elderBlue) blueCumulative += 45;
       else redCumulative += 45;
-      events.push(
-        `🔥 ${elderBlue ? input.blueClub.shortName : input.redClub.shortName} がエルダードラゴン(+45)を獲得！`
-      );
+      events.push(`🔥 ${elderBlue ? input.blueClub.shortName : input.redClub.shortName} がエルダードラゴン(+45)を獲得！`);
+    } else {
+      events.push(`${blueWonTurn ? input.blueClub.shortName : input.redClub.shortName} が小規模戦・ローテーションで優位に立つ。`);
     }
 
     const goldDiff = Math.round((blueCumulative - redCumulative) * 110);
@@ -495,22 +489,22 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
       },
     });
 
-    // Turn 3 終了時、累積リード+80以上で25分早期決着 (Early Win)
-    if (cfg.turn === 3 && Math.abs(blueCumulative - redCumulative) >= 80) {
+    // Turn 6 終了時、累積リード+100以上で24分早期決着 (Early Win)
+    if (cfg.turn === 6 && Math.abs(blueCumulative - redCumulative) >= 100) {
       earlyWin = true;
-      events.push(`⚡ 圧倒的スノーボール！25分でネクサスが破壊され早期決着（Early Win）！`);
+      events.push(`⚡ 圧倒的スノーボール！24分でネクサスが破壊され早期決着（Early Win）！`);
       break;
     }
   }
 
-  // Turn 5 終了時、累積スコア差が15未満なら Turn 6（40分超・延長戦）へ突入
+  // Turn 10 終了時、累積スコア差が15未満なら Turn 11（40分超・延長戦）へ突入
   if (!earlyWin && Math.abs(blueCumulative - redCumulative) < 15) {
     isOvertime = true;
     const otEvents: string[] = [
-      `⏱️ 40分を超える大激戦！勝敗は最終ネクサス決戦（Turn 6 延長戦）へ！`,
+      `⏱️ 40分を超える大激戦！勝敗は最終ネクサス決戦（Turn 11 延長戦）へ！`,
     ];
-    const bOt = calcSideTurnPower('BLUE', 6, otEvents);
-    const rOt = calcSideTurnPower('RED', 6, otEvents);
+    const bOt = calcSideTurnPower('BLUE', 11, otEvents);
+    const rOt = calcSideTurnPower('RED', 11, otEvents);
     if (bOt >= rOt) {
       blueCumulative += 25;
       otEvents.push(`🏆 ${input.blueClub.shortName} が最終集団戦を制しネクサスを破壊！`);
@@ -519,7 +513,7 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
       otEvents.push(`🏆 ${input.redClub.shortName} が最終集団戦を制しネクサスを破壊！`);
     }
     turns.push({
-      turn: 6,
+      turn: 11,
       minuteLabel: '40分超',
       title: '最終ネクサス決戦（延長戦）',
       blueScore: blueCumulative,
