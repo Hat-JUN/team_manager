@@ -460,21 +460,31 @@ function startSpringClashPhase(
     } else {
       const piRes = makeIntlStandings(minorChamps, 'Play-In', 5, 2, nextClubs, pClub.id);
       const piQualified = piRes.filter((e) => e.status === 'QUALIFIED').map((e) => nextClubs[e.clubId]).filter(Boolean);
+      const exemptMinors = piQualified.map((c) => c.regionId).slice(0, 2);
+      const updatedBonuses = {
+        ...nextBonuses,
+        msiExemptMinorRegions: Array.from(new Set([...nextBonuses.msiExemptMinorRegions, ...exemptMinors])).slice(0, 2),
+      };
       const main8 = [...majorChamps, ...piQualified];
       const half = Math.ceil(main8.length / 2);
+      const grpA = main8.slice(0, half);
+      const grpB = main8.slice(half);
+      const myGrp = grpA.some((c) => c.id === pClub.id) ? grpA : grpB;
+      const gOpp1 = myGrp.find((c) => c.id !== pClub.id) ?? opp1;
+      const gOpp2 = myGrp.find((c) => c.id !== pClub.id && c.id !== gOpp1.id) ?? opp2;
       const activeIntl: ActiveInternationalTournament = {
         name: 'Spring Clash',
         step: 2,
         stepLabel: 'STEP 2: メイングループ (8チーム→4強突破)',
         isHardFearless: false,
         standings: [
-          ...main8.slice(0, half).map((c) => ({ clubId: c.id, group: 'Group A (Bo3)', wins: 0, losses: 0, status: 'PLAYING' as const })),
-          ...main8.slice(half).map((c) => ({ clubId: c.id, group: 'Group B (Bo3)', wins: 0, losses: 0, status: 'PLAYING' as const })),
+          ...grpA.map((c) => ({ clubId: c.id, group: 'Group A (Bo3)', wins: 0, losses: 0, status: 'PLAYING' as const })),
+          ...grpB.map((c) => ({ clubId: c.id, group: 'Group B (Bo3)', wins: 0, losses: 0, status: 'PLAYING' as const })),
         ],
       };
       nextSchedule.push(
-        makeMatch(1, 'Spring Clash STEP2 メイングループ第1戦 (Bo3)', pClub.id, opp1.id, 'Bo3', false),
-        makeMatch(2, 'Spring Clash STEP2 メイングループ第2戦 (Bo3)', pClub.id, opp2.id, 'Bo3', false)
+        makeMatch(1, 'Spring Clash STEP2 メイングループ第1戦 (Bo3)', pClub.id, gOpp1.id, 'Bo3', false),
+        makeMatch(2, 'Spring Clash STEP2 メイングループ第2戦 (Bo3)', pClub.id, gOpp2.id, 'Bo3', false)
       );
       logs.unshift({
         week: 1,
@@ -487,7 +497,7 @@ function startSpringClashPhase(
         clubs: nextClubs,
         schedule: nextSchedule,
         tournamentHistory: nextHistory,
-        internationalBonuses: nextBonuses,
+        internationalBonuses: updatedBonuses,
         activeInternational: activeIntl,
         currentPatch: nextPatch,
         currentPhase: 'SPRING_CLASH',
@@ -625,8 +635,9 @@ function startMsiPhase(
         isHardFearless: false,
         standings: swiss16.map((c) => ({ clubId: c.id, group: 'Main Swiss (16チーム→8突破)', wins: 0, losses: 0, status: 'PLAYING' as const })),
       };
+      const swissOpp1 = swiss16.find((c) => c.id !== pClub.id) ?? opp1;
       nextSchedule.push(
-        makeMatch(1, 'MSI STEP2 スイス第1戦 (Bo1)', pClub.id, opp1.id, 'Bo1', false)
+        makeMatch(1, 'MSI STEP2 スイス第1戦 (Bo1)', pClub.id, swissOpp1.id, 'Bo1', false)
       );
       logs.unshift({
         week: 1,
@@ -1493,30 +1504,35 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       );
       const playerQualifiedPi = piRes.find((e) => e.clubId === pClub.id)?.status === 'QUALIFIED';
       if (playerQualifiedPi) {
-        const opp1 = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId) ?? pClub;
-        const opp2 = Object.values(nextClubs).find((c) => c.tier === 1 && c.regionId !== pClub.regionId && c.id !== opp1.id) ?? opp1;
-        const nextW = state.currentWeek + 1;
-        nextSchedule.push(
-          makeMatch(nextW, 'Spring Clash STEP2 メイングループ第1戦 (Bo3)', pClub.id, opp1.id, 'Bo3', false),
-          makeMatch(nextW + 1, 'Spring Clash STEP2 メイングループ第2戦 (Bo3)', pClub.id, opp2.id, 'Bo3', false)
-        );
-        if (region.category === 'MINOR' && !nextBonuses.msiExemptMinorRegions.includes(pClub.regionId)) {
-          nextBonuses = { ...nextBonuses, msiExemptMinorRegions: [...nextBonuses.msiExemptMinorRegions, pClub.regionId] };
-        }
         const majorDirect = nextActiveIntl.standings
           .filter((s) => s.group.includes('メイングループ直行'))
           .map((s) => nextClubs[s.clubId])
           .filter(Boolean);
         const piQualified = piRes.filter((e) => e.status === 'QUALIFIED').map((e) => nextClubs[e.clubId]).filter(Boolean);
+        const exemptMinors = piQualified.map((c) => c.regionId).slice(0, 2);
+        nextBonuses = {
+          ...nextBonuses,
+          msiExemptMinorRegions: Array.from(new Set([...nextBonuses.msiExemptMinorRegions, ...exemptMinors])).slice(0, 2),
+        };
         const main8 = Array.from(new Set([...majorDirect, ...piQualified, pClub]));
         const half = Math.ceil(main8.length / 2);
+        const grpA = main8.slice(0, half);
+        const grpB = main8.slice(half);
+        const myGrp = grpA.some((c) => c.id === pClub.id) ? grpA : grpB;
+        const opp1 = myGrp.find((c) => c.id !== pClub.id) ?? main8.find((c) => c.id !== pClub.id) ?? pClub;
+        const opp2 = myGrp.find((c) => c.id !== pClub.id && c.id !== opp1.id) ?? opp1;
+        const nextW = state.currentWeek + 1;
+        nextSchedule.push(
+          makeMatch(nextW, 'Spring Clash STEP2 メイングループ第1戦 (Bo3)', pClub.id, opp1.id, 'Bo3', false),
+          makeMatch(nextW + 1, 'Spring Clash STEP2 メイングループ第2戦 (Bo3)', pClub.id, opp2.id, 'Bo3', false)
+        );
         const updatedIntl: ActiveInternationalTournament = {
           ...nextActiveIntl,
           step: 2,
           stepLabel: 'STEP 2: メイングループ (8チーム→4強突破)',
           standings: [
-            ...main8.slice(0, half).map((c) => ({ clubId: c.id, group: 'Group A (Bo3)', wins: 0, losses: 0, status: 'PLAYING' as const })),
-            ...main8.slice(half).map((c) => ({ clubId: c.id, group: 'Group B (Bo3)', wins: 0, losses: 0, status: 'PLAYING' as const })),
+            ...grpA.map((c) => ({ clubId: c.id, group: 'Group A (Bo3)', wins: 0, losses: 0, status: 'PLAYING' as const })),
+            ...grpB.map((c) => ({ clubId: c.id, group: 'Group B (Bo3)', wins: 0, losses: 0, status: 'PLAYING' as const })),
           ],
         };
         logs.unshift({
@@ -1608,15 +1624,11 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       const clashFinal = nextSchedule.find((m) => m.competitionName.includes('Spring Clash 決勝'));
 
       if (!clashFinal && sf1?.winnerClubId && sf2?.winnerClubId) {
+        const nextW = state.currentWeek + 1;
+        const fin = makeMatch(nextW, 'Spring Clash 決勝 (Bo5)', sf1.winnerClubId, sf2.winnerClubId, 'Bo5', true);
         const playerWonSf = sf1.winnerClubId === pClub.id || sf2.winnerClubId === pClub.id;
         if (playerWonSf) {
-          const nextW = state.currentWeek + 1;
-          nextSchedule.push(
-            makeMatch(nextW, 'Spring Clash 決勝 (Bo5)', sf1.winnerClubId, sf2.winnerClubId, 'Bo5', true)
-          );
-          if (region.category === 'MAJOR' && !nextBonuses.msiExemptMajorRegions.includes(pClub.regionId)) {
-            nextBonuses = { ...nextBonuses, msiExemptMajorRegions: [...nextBonuses.msiExemptMajorRegions, pClub.regionId] };
-          }
+          nextSchedule.push(fin);
           return {
             ...state,
             clubs: nextClubs,
@@ -1626,7 +1638,19 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
             totalTurns: nextTotalTurns,
             commandsRemainingThisWeek: 1,
           };
+        } else {
+          nextSchedule.push(simulateMatchInPlace(fin, nextClubs, state, false));
         }
+      }
+      const doneFinal = nextSchedule.find((m) => m.competitionName.includes('Spring Clash 決勝'));
+      if (doneFinal?.isCompleted) {
+        const finalistRegions = [doneFinal.homeClubId, doneFinal.awayClubId, sf1?.homeClubId, sf1?.awayClubId, sf2?.homeClubId, sf2?.awayClubId]
+          .map((cid) => (cid ? nextClubs[cid]?.regionId : undefined))
+          .filter((r): r is RegionId => Boolean(r && REGIONS[r].category === 'MAJOR'));
+        nextBonuses = {
+          ...nextBonuses,
+          msiExemptMajorRegions: Array.from(new Set([...nextBonuses.msiExemptMajorRegions, ...finalistRegions])).slice(0, 2),
+        };
       }
       // 賞金精算
       if (clashFinal?.isCompleted) {
