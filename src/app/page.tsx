@@ -331,7 +331,8 @@ export default function Home() {
       rawNextState,
       lastPlayerPicks,
       winnerClubId === playerClub.id,
-      isBigStage
+      isBigStage,
+      m.format
     );
 
     setActiveMatchModal(null);

@@ -17,6 +17,7 @@ import {
   PotentialRank,
   Role,
   SeasonPhase,
+  SeriesFormat,
   SponsorContract,
   StaffRole,
   WeekdayCommandType,
@@ -176,7 +177,27 @@ function advanceMasteryRank(rank: ChampionMasteryRank): ChampionMasteryRank {
 }
 
 /**
- * 平日コマンド実行（週最大2回）
+ * リージョン間の試合数差による抑えめのコマンド成長補正（1.0〜1.35倍）
+ */
+function getRegionCommandScale(regionId: GameState['playerRegionId']): number {
+  switch (regionId) {
+    case 'SBL':
+    case 'MBL':
+      return 1.35;
+    case 'ECL':
+      return 1.25;
+    case 'KCL':
+    case 'HGL':
+    case 'UPG':
+    case 'NEC':
+      return 1.15;
+    default:
+      return 1.0;
+  }
+}
+
+/**
+ * 平日コマンド実行（ターン最大1〜2回）
  */
 export function executeWeekdayCommand(
   state: GameState,
@@ -202,6 +223,7 @@ export function executeWeekdayCommand(
   const academyMult = 1 + (club.facilities.ACADEMY_WING - 1) * (1.5 / 7);
   const labSpeedMult = 1 + (club.facilities.TACTICAL_LAB - 1) * (1.2 / 7);
   const mediaMult = 1 + (club.facilities.MEDIA_STUDIO - 1) * (0.8 / 7);
+  const regionScale = getRegionCommandScale(state.playerRegionId);
 
   const coachLanes = new Set(
     club.staffIds
@@ -226,7 +248,7 @@ export function executeWeekdayCommand(
       ? 0.75
       : 1.0;
 
-    const totalMult = practiceMult * ageFactor * youngBonus * coachBonus * traitBonus;
+    const totalMult = practiceMult * ageFactor * youngBonus * coachBonus * traitBonus * regionScale;
     const nextStats = { ...p.stats };
     for (const k of keys) {
       const gain = Math.max(1, Math.round(baseAmount * totalMult));
@@ -287,7 +309,7 @@ export function executeWeekdayCommand(
       rank: 'NONE' as ChampionMasteryRank,
       progress: 0,
     };
-    const gain = Math.round(35 * labSpeedMult);
+    const gain = Math.round(35 * labSpeedMult * regionScale);
     let nextProg = current.progress + gain;
     let nextRank = current.rank;
     let evolvedMsg = '';
@@ -333,7 +355,7 @@ export function executeWeekdayCommand(
     const hasStreamStar = rosterIds.some((id) =>
       nextPlayers[id].traits.blueTraits.includes('配信スター')
     );
-    const popGain = Math.round((8 + (hasStreamStar ? 4 : 0)) * mediaMult);
+    const popGain = Math.round((8 + (hasStreamStar ? 4 : 0)) * mediaMult * regionScale);
     nextClub.fanPopularity = Math.min(999, nextClub.fanPopularity + popGain);
     nextClub.sponsors = nextClub.sponsors.map((sp) => {
       if (sp.type === 'PR_COOP' && !sp.isResolved) {
@@ -1196,53 +1218,60 @@ export function retainRetiringPlayer(
 }
 
 /**
- * 公式戦勝利後のチャンピオン熟練度進化 & 大舞台勝利時の赤特克服
+ * 公式戦後の疲労加算（全試合）＋ 勝利時の熟練度進化 & 大舞台での赤特克服
  */
 export function applyPostMatchProgression(
   state: GameState,
   usedChampByRole: Partial<Record<Role, string>>,
   didWin: boolean,
-  isBigStage: boolean
+  isBigStage: boolean,
+  format: SeriesFormat = 'Bo3'
 ): GameState {
-  if (!didWin) return state;
-
   const club = state.clubs[state.playerClubId];
   const nextPlayers = { ...state.players };
   const logs = [...state.newsLog];
 
+  const baseMatchFatigue = format === 'Bo1' ? 6 : format === 'Bo3' ? 10 : 14;
+  const medFactor = 1 - (club.facilities.MEDICAL_CARE - 1) * (0.6 / 7);
+  const matchFatigue = Math.max(2, Math.round(baseMatchFatigue * medFactor));
+
   for (const role of ROLES) {
     const pid = club.starterIds[role];
     const p = { ...nextPlayers[pid] };
-    const cid = usedChampByRole[role];
-    if (cid) {
-      const cur = p.masteries[cid] ?? { championId: cid, rank: 'NONE' as ChampionMasteryRank, progress: 0 };
-      let nextProg = cur.progress + 25;
-      let nextRank = cur.rank;
-      if (nextProg >= 100 && cur.rank !== 'GOD') {
-        nextProg -= 100;
-        nextRank = advanceMasteryRank(cur.rank);
+    p.fatigue = Math.min(100, p.fatigue + matchFatigue);
+
+    if (didWin) {
+      const cid = usedChampByRole[role];
+      if (cid) {
+        const cur = p.masteries[cid] ?? { championId: cid, rank: 'NONE' as ChampionMasteryRank, progress: 0 };
+        let nextProg = cur.progress + 25;
+        let nextRank = cur.rank;
+        if (nextProg >= 100 && cur.rank !== 'GOD') {
+          nextProg -= 100;
+          nextRank = advanceMasteryRank(cur.rank);
+          logs.unshift({
+            week: state.currentWeek,
+            year: state.year,
+            message: `✨ 公式戦での活躍により ${p.name} の熟練度が【${nextRank}】へ進化！`,
+            type: 'AWARD',
+          });
+        }
+        p.masteries = {
+          ...p.masteries,
+          [cid]: { championId: cid, rank: nextRank, progress: Math.min(100, nextProg) },
+        };
+      }
+
+      if (isBigStage && p.traits.redTraits.length > 0 && Math.random() < 0.35) {
+        const removed = p.traits.redTraits[0];
+        p.traits = { ...p.traits, redTraits: p.traits.redTraits.slice(1) };
         logs.unshift({
           week: state.currentWeek,
           year: state.year,
-          message: `✨ 公式戦での活躍により ${p.name} の熟練度が【${nextRank}】へ進化！`,
+          message: `🔥 大舞台での勝利により、${p.name} が赤特【${removed}】を克服しました！`,
           type: 'AWARD',
         });
       }
-      p.masteries = {
-        ...p.masteries,
-        [cid]: { championId: cid, rank: nextRank, progress: Math.min(100, nextProg) },
-      };
-    }
-
-    if (isBigStage && p.traits.redTraits.length > 0 && Math.random() < 0.35) {
-      const removed = p.traits.redTraits[0];
-      p.traits = { ...p.traits, redTraits: p.traits.redTraits.slice(1) };
-      logs.unshift({
-        week: state.currentWeek,
-        year: state.year,
-        message: `🔥 大舞台での勝利により、${p.name} が赤特【${removed}】を克服しました！`,
-        type: 'AWARD',
-      });
     }
 
     nextPlayers[pid] = p;
