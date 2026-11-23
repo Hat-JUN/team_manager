@@ -88,6 +88,10 @@ export function getPotentialCap(potential: PotentialRank): number {
   }
 }
 
+export function getStatCap(player: Player, key: keyof Player['stats']): number {
+  return player.statCaps?.[key] ?? getPotentialCap(player.potential);
+}
+
 export function getAgeGrowthFactor(age: number): number {
   if (age <= 19) return 1.5;
   if (age <= 23) return 1.0;
@@ -120,7 +124,7 @@ export function getStaffSlotLimit(facilities: FacilityLevels, role: StaffRole): 
 }
 
 export function getFacilityUpgradeCost(currentLevel: number): number {
-  return currentLevel * 3500;
+  return Math.round(2500 * Math.pow(1.42, currentLevel - 1));
 }
 
 /**
@@ -239,7 +243,6 @@ export function executeWeekdayCommand(
     keys: (keyof Player['stats'])[],
     baseAmount: number
   ): Player => {
-    const cap = getPotentialCap(p.potential);
     const ageFactor = getAgeGrowthFactor(p.age);
     const youngBonus = p.age <= 19 ? academyMult : 1.0;
     const coachBonus = coachLanes.has(p.primaryRole) ? 1.25 : 1.0;
@@ -252,6 +255,7 @@ export function executeWeekdayCommand(
     const totalMult = practiceMult * ageFactor * youngBonus * coachBonus * traitBonus * regionScale;
     const nextStats = { ...p.stats };
     for (const k of keys) {
+      const cap = getStatCap(p, k);
       const gain = Math.max(1, Math.round(baseAmount * totalMult));
       nextStats[k] = Math.min(cap, nextStats[k] + gain);
     }
@@ -264,7 +268,7 @@ export function executeWeekdayCommand(
 
   if (command === 'TEAM_SCRIM') {
     for (const pid of rosterIds) {
-      let p = applyStatGain(nextPlayers[pid], ['TMF', 'MAC'], 4);
+      let p = applyStatGain(nextPlayers[pid], ['TMF', 'MAC'], 3);
       p = { ...p, fatigue: Math.min(100, p.fatigue + 12) };
       nextPlayers[pid] = p;
     }
@@ -278,14 +282,14 @@ export function executeWeekdayCommand(
       };
     }
     for (const pid of rosterIds) {
-      let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'TMF', 'MAC'], 6);
+      let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'TMF', 'MAC'], 5);
       p = { ...p, fatigue: Math.min(100, p.fatigue + 18) };
       nextPlayers[pid] = p;
     }
     summary = '🔥 格上クラブとの特訓スクリムを実施！全能力が大きく成長しました（疲労+18）。';
   } else if (command === 'INDIVIDUAL_DRILL') {
     for (const pid of rosterIds) {
-      let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'MOV'], 4);
+      let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'MOV'], 3);
       p = { ...p, fatigue: Math.min(100, p.fatigue + 14) };
       nextPlayers[pid] = p;
     }

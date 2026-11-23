@@ -190,6 +190,27 @@ export function generatePlayer(opts: GeneratePlayerOptions): Player {
     opts.potential ??
     (overall >= 880 ? 'S' : overall >= 800 ? 'A' : overall >= 720 ? 'B' : 'C');
 
+  // 能力別の個別上限（マクロ型・ミクロ型などの個性を持たせる）
+  const baseCap = potential === 'S' ? 960 : potential === 'A' ? 895 : potential === 'B' ? 820 : 750;
+  const archetype = pickRandom(['MACRO', 'MICRO', 'TEAMFIGHT', 'ROAM', 'BALANCED'] as const);
+  const biasFor = (key: keyof PlayerBaseStats): number => {
+    if (archetype === 'MACRO') return key === 'MAC' || key === 'SUR' ? 45 : key === 'MEC' ? -45 : 0;
+    if (archetype === 'MICRO') return key === 'MEC' || key === 'LAN' ? 45 : key === 'MAC' ? -45 : 0;
+    if (archetype === 'TEAMFIGHT') return key === 'TMF' || key === 'SUR' ? 40 : key === 'MOV' ? -35 : 0;
+    if (archetype === 'ROAM') return key === 'MOV' || key === 'MAC' ? 40 : key === 'LAN' ? -35 : 0;
+    return 0;
+  };
+  const makeCap = (key: keyof PlayerBaseStats) =>
+    Math.max(stats[key], Math.min(999, baseCap + biasFor(key) + randInt(-35, 35)));
+  const statCaps: PlayerBaseStats = {
+    LAN: makeCap('LAN'),
+    MEC: makeCap('MEC'),
+    MOV: makeCap('MOV'),
+    TMF: makeCap('TMF'),
+    SUR: makeCap('SUR'),
+    MAC: makeCap('MAC'),
+  };
+
   const doubleOCount = overall >= 840 ? 2 : overall >= 750 ? 1 : 0;
   const singleOCount = overall >= 700 ? 2 : 1;
   const crossCount = overall >= 850 ? 1 : randInt(1, 2);
@@ -212,6 +233,7 @@ export function generatePlayer(opts: GeneratePlayerOptions): Player {
     subRoles: [],
     potential,
     stats,
+    statCaps,
     overall,
     traits: {
       goldTraits: [],

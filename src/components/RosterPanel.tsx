@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { CHAMPION_MAP, getChampionsForRole } from '@/data/champions';
-import { getPotentialCap } from '@/engine/weeklyEngine';
+import { getPotentialCap, getStatCap } from '@/engine/weeklyEngine';
 import { Club, Player, Role, StaffMember } from '@/types/game';
 
 interface RosterPanelProps {
@@ -118,16 +118,18 @@ export default function RosterPanel({
           {/* 6能力値（ゲージなし・3x2コンパクト） */}
           <div className="grid grid-cols-3 gap-1">
             {(['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const).map((k) => {
-              const cap = getPotentialCap(p.potential);
+              const cap = getStatCap(p, k);
               const isCapped = p.stats[k] >= cap;
               return (
                 <div
                   key={k}
+                  title={`上限: ${cap}`}
                   className="bg-slate-950/80 rounded px-1.5 py-0.5 border border-slate-800/80 flex justify-between items-center text-[10px] font-mono"
                 >
                   <span className="text-slate-500">{k}</span>
                   <span className={isCapped ? 'text-emerald-300 font-bold' : 'text-slate-100 font-bold'}>
                     {p.stats[k]}
+                    <span className="text-[8px] text-slate-500 font-normal">/{cap}</span>
                   </span>
                 </div>
               );

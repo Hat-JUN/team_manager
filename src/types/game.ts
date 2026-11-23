@@ -82,6 +82,8 @@ export interface Player {
   subRoles: Role[];
   potential: PotentialRank;
   stats: PlayerBaseStats;
+  /** 能力別の個別上限（ポテンシャル基準＋選手タイプによる凸凹） */
+  statCaps?: PlayerBaseStats;
   /** 総合値（6能力平均） */
   overall: number;
   traits: PlayerTraits;

@@ -336,13 +336,15 @@ function settleSplitFinancesAndCP(
     0
   );
   const splitSalary = Math.round((annualPlayerSalary + annualStaffSalary) / 3);
-  const leagueDist = pClub.tier === 1 ? 15000 : pClub.tier === 2 ? 7500 : 3500;
+  const leagueDist = pClub.tier === 1 ? 15000 : pClub.tier === 2 ? 7500 : 4500;
   const goldTraitCount = rosterIds.reduce(
     (sum, id) => sum + (state.players[id]?.traits.goldTraits.length ?? 0),
     0
   );
   const mediaMult = 1 + (pClub.facilities.MEDIA_STUDIO - 1) * (1.0 / 7);
-  const fanIncome = Math.round((pClub.fanPopularity * 120 + goldTraitCount * 400) * mediaMult);
+  const fanIncome = Math.round(
+    (Math.sqrt(pClub.fanPopularity) * 550 + pClub.fanPopularity * 25 + goldTraitCount * 350) * mediaMult
+  );
 
   const netSplit = leagueDist + fanIncome - splitSalary;
   pClub.funds += netSplit;
