@@ -1,5 +1,6 @@
 import { getChampionsForRole } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
+import { rollTurnEvent } from '@/engine/eventEngine';
 import { simulateSeries } from '@/engine/matchEngine';
 import { advancePhaseOrSubstep, isMatchInPhase } from '@/engine/tournamentEngine';
 import {
@@ -840,7 +841,7 @@ export function advanceWeek(state: GameState): GameState {
       ? generateSponsorOffers(transitioned.clubs[transitioned.playerClubId], nextTurnNum)
       : state.availableSponsorOffers;
 
-  return {
+  const resultState: GameState = {
     ...transitioned,
     players: updatedPlayers,
     staff: nextStaff,
@@ -848,6 +849,11 @@ export function advanceWeek(state: GameState): GameState {
     availableStaffIds: nextAvailStaff,
     availableSponsorOffers: nextSponsorOffers,
     newsLog: transitioned.newsLog.slice(0, 60),
+  };
+
+  return {
+    ...resultState,
+    pendingEvent: rollTurnEvent(resultState),
   };
 }
 

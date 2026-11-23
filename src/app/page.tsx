@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import EventModal from '@/components/EventModal';
 import ManagementPanel from '@/components/ManagementPanel';
 import MatchModal from '@/components/MatchModal';
 import MatchResultModal from '@/components/MatchResultModal';
@@ -10,6 +11,7 @@ import SetupScreen from '@/components/SetupScreen';
 import StandingsPanel from '@/components/StandingsPanel';
 import { CHAMPION_MAP } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
+import { resolveGameEvent } from '@/engine/eventEngine';
 import { SeriesSimulationResult, simulateSeries } from '@/engine/matchEngine';
 import { isMatchInPhase } from '@/engine/tournamentEngine';
 import {
@@ -384,6 +386,11 @@ export default function Home() {
   const handleAdvanceWeek = () => {
     const next = advanceWeek(gameState);
     updateAndSave(next, `第${next.currentWeek}ターン（${getPhaseLabel(next.currentPhase)}）へ進みました。`);
+  };
+
+  const handleResolveEvent = (choiceId: string) => {
+    const res = resolveGameEvent(gameState, choiceId);
+    updateAndSave(res.nextState, res.message);
   };
 
   return (
@@ -813,6 +820,14 @@ export default function Home() {
           awayClub={gameState.clubs[autoResultData.match.awayClubId]}
           result={autoResultData.result}
           onClose={() => setAutoResultData(null)}
+        />
+      )}
+
+      {gameState.pendingEvent && (
+        <EventModal
+          event={gameState.pendingEvent}
+          clubFunds={playerClub.funds}
+          onSelectChoice={handleResolveEvent}
         />
       )}
     </div>

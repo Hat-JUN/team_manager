@@ -364,6 +364,34 @@ export interface ActiveInternationalTournament {
   standings: InternationalStandingEntry[];
 }
 
+export type GameEventCategory =
+  | 'PLAYER'
+  | 'FINANCE'
+  | 'TROUBLE'
+  | 'POACH'
+  | 'INTERNATIONAL'
+  | 'OFFSEASON';
+
+export interface GameEventChoice {
+  id: string;
+  label: string;
+  effectSummary: string;
+  costFunds?: number;
+  tone?: 'POSITIVE' | 'NEUTRAL' | 'NEGATIVE';
+}
+
+export interface PendingGameEvent {
+  id: string;
+  templateId: string;
+  title: string;
+  description: string;
+  category: GameEventCategory;
+  targetPlayerId?: string;
+  poachClubId?: string;
+  poachOfferFunds?: number;
+  choices: GameEventChoice[];
+}
+
 // ============================================================================
 // ゲーム全体状態 (セーブデータルート)
 // ============================================================================
@@ -391,6 +419,7 @@ export interface GameState {
   currentPatch?: PatchMeta;
   internationalBonuses?: InternationalBonuses;
   activeInternational?: ActiveInternationalTournament | null;
+  pendingEvent?: PendingGameEvent | null;
   schedule: ScheduledMatch[];
   tournamentHistory?: TournamentRecord[];
   /** 年間ログ・ニュース */
