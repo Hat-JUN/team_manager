@@ -1245,7 +1245,7 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       };
     }
 
-    // SBL スイスステージ次節生成
+    // SBL スイスステージ次節生成 (3勝突破 / 3敗脱落)
     if (
       format === 'BO3_SWISS' &&
       !nextSchedule.some((m) => isPlayoff(m))
@@ -1253,8 +1253,8 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       const activeSwiss = getSortedClubs(sameTierClubs()).filter(
         (c) => c.splitWins < 3 && c.splitLosses < 3
       );
-      const swissPlayedCount = nextSchedule.filter((m) => m.competitionName.includes('スイスステージ')).length;
-      if (activeSwiss.length >= 2 && swissPlayedCount < sameTierClubs().length * 2.5) {
+      const swissPlayedInThisSplit = nextSchedule.filter((m) => isRegular(m)).length;
+      if (activeSwiss.length >= 2 && swissPlayedInThisSplit < sameTierClubs().length * 2.5) {
         const nextW = state.currentWeek + 1;
         const newMatches: ScheduledMatch[] = [];
         for (let i = 0; i + 1 < activeSwiss.length; i += 2) {

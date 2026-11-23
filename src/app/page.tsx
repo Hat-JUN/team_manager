@@ -47,7 +47,7 @@ import {
   WeekdayCommandType,
 } from '@/types/game';
 
-type DashboardTab = 'WEEKLY' | 'ROSTER' | 'MANAGEMENT' | 'SCOUT' | 'STANDINGS';
+type DashboardTab = 'WEEKLY' | 'ROSTER' | 'MANAGEMENT' | 'SPONSOR' | 'SCOUT' | 'STANDINGS';
 
 const WEEKDAY_COMMANDS: {
   type: WeekdayCommandType;
@@ -487,7 +487,8 @@ export default function Home() {
             [
               { id: 'WEEKLY', label: 'ターン進行 & 平日コマンド' },
               { id: 'ROSTER', label: 'ロスター & 特殊能力' },
-              { id: 'MANAGEMENT', label: '施設・スタッフ・スポンサー' },
+              { id: 'MANAGEMENT', label: '施設・スタッフ' },
+              { id: 'SPONSOR', label: 'スポンサー' },
               { id: 'SCOUT', label: 'スカウト & FA市場' },
               { id: 'STANDINGS', label: '順位表 & 全12リージョン' },
             ] as { id: DashboardTab; label: string }[]
@@ -735,6 +736,22 @@ export default function Home() {
 
         {activeTab === 'MANAGEMENT' && (
           <ManagementPanel
+            mode="FACILITY_STAFF"
+            club={playerClub}
+            currentWeek={gameState.currentWeek}
+            staffMap={gameState.staff}
+            availableStaffIds={gameState.availableStaffIds}
+            availableSponsorOffers={gameState.availableSponsorOffers}
+            onUpgradeFacility={handleUpgradeFacility}
+            onHireStaff={handleHireStaff}
+            onFireStaff={handleFireStaff}
+            onAcceptSponsor={handleAcceptSponsor}
+          />
+        )}
+
+        {activeTab === 'SPONSOR' && (
+          <ManagementPanel
+            mode="SPONSOR"
             club={playerClub}
             currentWeek={gameState.currentWeek}
             staffMap={gameState.staff}

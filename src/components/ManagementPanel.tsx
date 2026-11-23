@@ -17,6 +17,7 @@ import {
 } from '@/types/game';
 
 interface ManagementPanelProps {
+  mode?: 'FACILITY_STAFF' | 'SPONSOR';
   club: Club;
   currentWeek: number;
   staffMap: Record<string, StaffMember>;
@@ -26,6 +27,25 @@ interface ManagementPanelProps {
   onHireStaff: (staffId: string) => void;
   onFireStaff?: (staffId: string) => void;
   onAcceptSponsor: (offer: SponsorContract) => void;
+}
+
+function getFacilityLevelDetail(ft: FacilityType, lv: number): string {
+  switch (ft) {
+    case 'PRACTICE_ROOM':
+      return `成長効率 ${(1 + (lv - 1) * (1.2 / 7)).toFixed(2)}倍 / ポジションコーチ上限 ${Math.min(3, Math.ceil(lv / 3))}枠`;
+    case 'TACTICAL_LAB':
+      return `ドラフト予測 ${Math.round(15 + (lv - 1) * (83 / 7))}% / 習得速度 +${Math.round((lv - 1) * (120 / 7))}%`;
+    case 'MEDICAL_CARE':
+      return `疲労軽減 -${Math.round((lv - 1) * (60 / 7))}% / トレーナー上限 ${Math.min(2, Math.ceil(lv / 4))}枠`;
+    case 'MENTAL_TRAINING':
+      return `赤特消去率 +${(lv - 1) * 8}% / 大舞台バフ +${lv * 2}`;
+    case 'ACADEMY_WING':
+      return `U19成長 ${(1 + (lv - 1) * (1.5 / 7)).toFixed(2)}倍 / S発見率 +${(lv - 1) * 5}%`;
+    case 'SCOUT_NETWORK':
+      return `発掘枠 ${2 + Math.floor(((lv - 1) * 10) / 7)}名 / 海外調査 ${lv >= 4 ? '解禁済' : 'Lv.4で解禁'}`;
+    case 'MEDIA_STUDIO':
+      return `ファン収益 ${(1 + (lv - 1) * (1.0 / 7)).toFixed(2)}倍 / 広報効率 +${Math.round((lv - 1) * (80 / 7))}%`;
+  }
 }
 
 const FACILITY_ORDER: FacilityType[] = [
@@ -47,6 +67,7 @@ const STAFF_ROLES: { role: StaffRole; label: string }[] = [
 ];
 
 export default function ManagementPanel({
+  mode = 'FACILITY_STAFF',
   club,
   currentWeek,
   staffMap,
@@ -65,57 +86,67 @@ export default function ManagementPanel({
 
   return (
     <div className="space-y-8">
-      {/* 1. クラブ施設アップグレード */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-white">クラブ施設アップグレード (最大 Lv.8)</h2>
-          <span className="text-xs text-slate-400">
-            保有資金: <strong className="text-amber-300 font-mono">{club.funds.toLocaleString()} Cr</strong>
-          </span>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {FACILITY_ORDER.map((ft) => {
-            const lv = club.facilities[ft];
-            const cost = getFacilityUpgradeCost(lv);
-            const isMax = lv >= 8;
-            const canAfford = club.funds >= cost;
+      {mode === 'FACILITY_STAFF' && (
+        <>
+          {/* 1. クラブ施設アップグレード */}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-white">クラブ施設アップグレード (最大 Lv.8)</h2>
+              <span className="text-xs text-slate-400">
+                保有資金: <strong className="text-amber-300 font-mono">{club.funds.toLocaleString()} Cr</strong>
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {FACILITY_ORDER.map((ft) => {
+                const lv = club.facilities[ft];
+                const cost = getFacilityUpgradeCost(lv);
+                const isMax = lv >= 8;
+                const canAfford = club.funds >= cost;
 
-            return (
-              <div
-                key={ft}
-                className="p-4 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-4"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-white">{FACILITY_LABELS[ft]}</span>
-                    <span className="px-2 py-0.5 text-xs font-mono rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">
-                      Lv.{lv} / 8
-                    </span>
+                return (
+                  <div
+                    key={ft}
+                    className="p-4 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-white">{FACILITY_LABELS[ft]}</span>
+                        <span className="px-2 py-0.5 text-xs font-mono rounded bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                          Lv.{lv} / 8
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-400">{FACILITY_DESCRIPTIONS[ft]}</p>
+                      <div className="pt-1 space-y-0.5 text-[11px] font-mono">
+                        <p className="text-emerald-300">
+                          現在 (Lv.{lv}): {getFacilityLevelDetail(ft, lv)}
+                        </p>
+                        <p className={isMax ? 'text-slate-500' : 'text-sky-300'}>
+                          {isMax ? '次: 最大レベル到達' : `次 (Lv.${lv + 1}): ${getFacilityLevelDetail(ft, lv + 1)}`}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isMax || !canAfford}
+                      onClick={() => onUpgradeFacility(ft)}
+                      className={`px-3 py-2 rounded-lg text-xs font-bold shrink-0 cursor-pointer transition-all ${
+                        isMax
+                          ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                          : canAfford
+                          ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                          : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                      }`}
+                    >
+                      {isMax ? 'MAX' : `強化 (${cost.toLocaleString()} Cr)`}
+                    </button>
                   </div>
-                  <p className="text-xs text-slate-400 mt-1">{FACILITY_DESCRIPTIONS[ft]}</p>
-                </div>
-                <button
-                  type="button"
-                  disabled={isMax || !canAfford}
-                  onClick={() => onUpgradeFacility(ft)}
-                  className={`px-3 py-2 rounded-lg text-xs font-bold shrink-0 cursor-pointer transition-all ${
-                    isMax
-                      ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                      : canAfford
-                      ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
-                      : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                  }`}
-                >
-                  {isMax ? 'MAX' : `強化 (${cost.toLocaleString()} Cr)`}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+                );
+              })}
+            </div>
+          </section>
 
-      {/* 2. スタッフシステム */}
-      <section className="space-y-3">
+          {/* 2. スタッフシステム */}
+          <section className="space-y-3">
         <h2 className="text-lg font-bold text-white">スタッフ雇用状況（最大14枠）</h2>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           {STAFF_ROLES.map(({ role, label }) => {
@@ -197,8 +228,11 @@ export default function ManagementPanel({
           </div>
         </div>
       </section>
+        </>
+      )}
 
       {/* 3. スポンサー契約 */}
+      {mode === 'SPONSOR' && (
       <section className="space-y-3">
         <h2 className="text-lg font-bold text-white">スポンサー契約（契約社数：無制限）</h2>
         <div className="grid md:grid-cols-2 gap-4">
@@ -249,6 +283,7 @@ export default function ManagementPanel({
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 }
