@@ -518,8 +518,7 @@ function startSpringClashPhase(
       const grpA = main8.slice(0, half);
       const grpB = main8.slice(half);
       const myGrp = grpA.some((c) => c.id === pClub.id) ? grpA : grpB;
-      const gOpp1 = myGrp.find((c) => c.id !== pClub.id) ?? opp1;
-      const gOpp2 = myGrp.find((c) => c.id !== pClub.id && c.id !== gOpp1.id) ?? opp2;
+      const gOpps = myGrp.filter((c) => c.id !== pClub.id).slice(0, 3);
       const activeIntl: ActiveInternationalTournament = {
         name: 'Spring Clash',
         step: 2,
@@ -530,10 +529,11 @@ function startSpringClashPhase(
           ...grpB.map((c) => ({ clubId: c.id, group: 'Group B (Bo3)', wins: 0, losses: 0, status: 'PLAYING' as const })),
         ],
       };
-      nextSchedule.push(
-        makeMatch(1, 'Spring Clash STEP2 メイングループ第1戦 (Bo3)', pClub.id, gOpp1.id, 'Bo3', false),
-        makeMatch(2, 'Spring Clash STEP2 メイングループ第2戦 (Bo3)', pClub.id, gOpp2.id, 'Bo3', false)
-      );
+      gOpps.forEach((gOpp, idx) => {
+        nextSchedule.push(
+          makeMatch(idx + 1, `Spring Clash STEP2 メイングループ第${idx + 1}戦 (Bo3)`, pClub.id, gOpp.id, 'Bo3', false)
+        );
+      });
       logs.unshift({
         week: 1,
         year: state.year,
@@ -1567,13 +1567,13 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         const grpA = main8.slice(0, half);
         const grpB = main8.slice(half);
         const myGrp = grpA.some((c) => c.id === pClub.id) ? grpA : grpB;
-        const opp1 = myGrp.find((c) => c.id !== pClub.id) ?? main8.find((c) => c.id !== pClub.id) ?? pClub;
-        const opp2 = myGrp.find((c) => c.id !== pClub.id && c.id !== opp1.id) ?? opp1;
+        const gOpps = myGrp.filter((c) => c.id !== pClub.id).slice(0, 3);
         const nextW = state.currentWeek + 1;
-        nextSchedule.push(
-          makeMatch(nextW, 'Spring Clash STEP2 メイングループ第1戦 (Bo3)', pClub.id, opp1.id, 'Bo3', false),
-          makeMatch(nextW + 1, 'Spring Clash STEP2 メイングループ第2戦 (Bo3)', pClub.id, opp2.id, 'Bo3', false)
-        );
+        gOpps.forEach((gOpp, idx) => {
+          nextSchedule.push(
+            makeMatch(nextW + idx, `Spring Clash STEP2 メイングループ第${idx + 1}戦 (Bo3)`, pClub.id, gOpp.id, 'Bo3', false)
+          );
+        });
         const updatedIntl: ActiveInternationalTournament = {
           ...nextActiveIntl,
           step: 2,
@@ -1617,8 +1617,9 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       const playerInA = gAClubs.some((c) => c.id === pClub.id);
       const resA = makeIntlStandings(gAClubs, 'Group A (Bo3)', 3, 2, nextClubs, pClub.id, playerInA ? wins : undefined, playerInA ? losses : undefined);
       const resB = makeIntlStandings(gBClubs, 'Group B (Bo3)', 3, 2, nextClubs, pClub.id, !playerInA ? wins : undefined, !playerInA ? losses : undefined);
+      const playerQualifiedGrp = [...resA, ...resB].find((e) => e.clubId === pClub.id)?.status === 'QUALIFIED';
 
-      if (wins >= 1) {
+      if (playerQualifiedGrp) {
         const qA = resA.filter((e) => e.status === 'QUALIFIED').map((e) => nextClubs[e.clubId]).filter(Boolean);
         const qB = resB.filter((e) => e.status === 'QUALIFIED').map((e) => nextClubs[e.clubId]).filter(Boolean);
         const fallbackPool = Object.values(nextClubs).filter((c) => c.tier === 1 && c.id !== pClub.id);
