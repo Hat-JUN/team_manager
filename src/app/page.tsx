@@ -74,6 +74,7 @@ export default function Home() {
   const [selectedGrindPlayerId, setSelectedGrindPlayerId] = useState<string>('');
   const [selectedGrindChampId, setSelectedGrindChampId] = useState<string>('');
   const [selectedTactic, setSelectedTactic] = useState<Archetype>('DIVE');
+  const [seenSponsorOfferIds, setSeenSponsorOfferIds] = useState<Set<string>>(() => new Set());
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [activeMatchModal, setActiveMatchModal] = useState<ScheduledMatch | null>(null);
   const [autoResultData, setAutoResultData] = useState<{
@@ -402,6 +403,23 @@ export default function Home() {
     updateAndSave(res.nextState, res.message);
   };
 
+  const hasNewSponsorOffers = (gameState.availableSponsorOffers ?? []).some(
+    (offer) => !seenSponsorOfferIds.has(offer.id)
+  );
+
+  const handleSelectTab = (tabId: DashboardTab) => {
+    setActiveTab(tabId);
+    if (tabId === 'SPONSOR' && (gameState.availableSponsorOffers?.length ?? 0) > 0) {
+      setSeenSponsorOfferIds((prev) => {
+        const next = new Set(prev);
+        for (const o of gameState.availableSponsorOffers ?? []) {
+          next.add(o.id);
+        }
+        return next;
+      });
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       {/* 上部ステータスバー */}
@@ -513,14 +531,20 @@ export default function Home() {
             <button
               key={t.id}
               type="button"
-              onClick={() => setActiveTab(t.id)}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              onClick={() => handleSelectTab(t.id)}
+              className={`relative px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === t.id
                   ? 'bg-amber-500 text-slate-950'
                   : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-600'
               }`}
             >
               {t.label}
+              {t.id === 'SPONSOR' && hasNewSponsorOffers && (
+                <span
+                  aria-label="新規スポンサーあり"
+                  className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-slate-900 animate-pulse"
+                />
+              )}
             </button>
           ))}
         </div>
