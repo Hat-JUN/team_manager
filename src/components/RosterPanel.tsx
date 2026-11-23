@@ -22,12 +22,29 @@ interface RosterPanelProps {
 
 const ROLES: Role[] = ['TOP', 'JG', 'MID', 'ADC', 'SUP'];
 
-function getOvrRankBadge(ovr: number): { label: string; cls: string } {
-  if (ovr >= 950) return { label: 'SS', cls: 'bg-amber-500/20 text-amber-300 border-amber-400' };
-  if (ovr >= 900) return { label: 'S', cls: 'bg-rose-500/20 text-rose-300 border-rose-400' };
-  if (ovr >= 850) return { label: 'A', cls: 'bg-purple-500/20 text-purple-300 border-purple-400' };
-  if (ovr >= 800) return { label: 'B', cls: 'bg-sky-500/20 text-sky-300 border-sky-400' };
-  return { label: 'C', cls: 'bg-slate-700/60 text-slate-300 border-slate-600' };
+const OVR_TIER_BANDS: {
+  min: number;
+  letter: string;
+  subDivs?: [number, number];
+  cls: string;
+}[] = [
+  { min: 950, letter: 'SS', cls: 'bg-amber-500/20 text-amber-300 border-amber-400' },
+  { min: 900, letter: 'S', subDivs: [934, 917], cls: 'bg-rose-500/20 text-rose-300 border-rose-400' },
+  { min: 850, letter: 'A', subDivs: [884, 867], cls: 'bg-purple-500/20 text-purple-300 border-purple-400' },
+  { min: 800, letter: 'B', subDivs: [834, 817], cls: 'bg-sky-500/20 text-sky-300 border-sky-400' },
+  { min: 0, letter: 'C', subDivs: [775, 750], cls: 'bg-slate-700/60 text-slate-300 border-slate-600' },
+];
+
+export function getOvrRankBadge(ovr: number): { label: string; cls: string } {
+  for (const band of OVR_TIER_BANDS) {
+    if (ovr >= band.min) {
+      if (!band.subDivs) return { label: band.letter, cls: band.cls };
+      const [t1, t2] = band.subDivs;
+      const tier = ovr >= t1 ? '1' : ovr >= t2 ? '2' : '3';
+      return { label: `${band.letter}${tier}`, cls: band.cls };
+    }
+  }
+  return { label: 'C3', cls: 'bg-slate-700/60 text-slate-300 border-slate-600' };
 }
 
 function getMasteryBadge(rank: string): { label: string; cls: string } {
