@@ -465,7 +465,9 @@ export default function StandingsPanel({
 
           <div className="grid md:grid-cols-2 gap-3">
             {Array.from(new Set(activeInternational.standings.map((s) => s.group))).map((grpName) => {
-              const entries = activeInternational.standings.filter((s) => s.group === grpName);
+              const entries = activeInternational.standings
+                .filter((s) => s.group === grpName)
+                .sort((a, b) => (b.wins - b.losses) - (a.wins - a.losses) || b.wins - a.wins);
               return (
                 <div key={grpName} className="rounded-lg border border-slate-800 bg-slate-950 overflow-hidden">
                   <div className="px-3 py-2 bg-slate-900 text-xs font-bold text-amber-300 border-b border-slate-800">

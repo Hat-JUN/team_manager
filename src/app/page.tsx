@@ -317,10 +317,36 @@ export default function Home() {
         : nextClubs[loserId].splitGameDiff,
     };
 
+    let nextActiveIntl = gameState.activeInternational ?? null;
+    if (
+      nextActiveIntl &&
+      (m.competitionName.includes('Spring Clash') ||
+        m.competitionName.includes('MSI') ||
+        m.competitionName.includes('Worlds')) &&
+      !m.competitionName.includes('決勝') &&
+      !m.competitionName.includes('準決勝') &&
+      !m.competitionName.includes('準々決勝')
+    ) {
+      nextActiveIntl = {
+        ...nextActiveIntl,
+        standings: nextActiveIntl.standings.map((entry) => {
+          if (entry.status !== 'PLAYING') return entry;
+          if (entry.clubId === winnerClubId) {
+            return { ...entry, wins: entry.wins + 1 };
+          }
+          if (entry.clubId === loserId) {
+            return { ...entry, losses: entry.losses + 1 };
+          }
+          return entry;
+        }),
+      };
+    }
+
     const rawNextState: GameState = {
       ...gameState,
       clubs: nextClubs,
       schedule: nextSchedule,
+      activeInternational: nextActiveIntl,
       newsLog: [
         {
           week: gameState.currentWeek,
