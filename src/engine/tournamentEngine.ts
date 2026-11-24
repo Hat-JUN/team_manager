@@ -2659,6 +2659,45 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       if (changed) {
         nextClubs[cid] = { ...c, starterIds: nextStarters };
       }
+
+      // AIクラブのオフシーズン育成＆熟練度強化（強豪も毎年成長する）
+      const tierGrowth = c.tier === 1 ? (REGIONS[c.regionId].category === 'MAJOR' ? 12 : 9) : 6;
+      for (const r of ROLES) {
+        const sid = nextStarters[r];
+        const sp = nextPlayers[sid];
+        if (!sp) continue;
+        const potCap =
+          sp.potential === 'S' ? 999 : sp.potential === 'A' ? 929 : sp.potential === 'B' ? 849 : 779;
+        if (sp.age <= 25) {
+          const ageGain = sp.age <= 20 ? tierGrowth + 5 : tierGrowth;
+          const nextStats = { ...sp.stats };
+          for (const k of ['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const) {
+            const cap = sp.statCaps?.[k] ?? potCap;
+            nextStats[k] = Math.min(cap, nextStats[k] + Math.round(ageGain * (0.7 + Math.random() * 0.6)));
+          }
+          nextPlayers[sid] = {
+            ...sp,
+            stats: nextStats,
+            overall: calcOverall(nextStats),
+          };
+        }
+        // Tier1 AIは毎年1〜2枠の熟練度も少し底上げ
+        if (c.tier === 1 && Math.random() < 0.45) {
+          const curP = nextPlayers[sid];
+          const entries = Object.values(curP.masteries);
+          const candidate = entries.find((m) => m.rank === 'DOUBLE_O') ?? entries.find((m) => m.rank === 'SINGLE_O');
+          if (candidate) {
+            const nextRank = candidate.rank === 'DOUBLE_O' ? 'GOD' : 'DOUBLE_O';
+            nextPlayers[sid] = {
+              ...curP,
+              masteries: {
+                ...curP.masteries,
+                [candidate.championId]: { ...candidate, rank: nextRank, progress: 0 },
+              },
+            };
+          }
+        }
+      }
     }
 
     for (const cid of Object.keys(nextClubs)) {

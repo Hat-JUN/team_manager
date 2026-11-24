@@ -61,11 +61,12 @@ export function calcOverall(stats: PlayerBaseStats): number {
  * Step 2 準拠の年俸相場計算 (52週分割で毎週引き落とし)
  */
 export function estimateSalary(overall: number): number {
-  if (overall >= 950) return randInt(60000, 120000);
-  if (overall >= 900) return randInt(32000, 58000);
-  if (overall >= 820) return randInt(12000, 30000);
-  if (overall >= 730) return randInt(3500, 8000);
-  return randInt(1200, 2500);
+  if (overall >= 950) return randInt(75000, 130000);
+  if (overall >= 900) return randInt(42000, 72000);
+  if (overall >= 850) return randInt(22000, 38000);
+  if (overall >= 800) return randInt(11000, 20000);
+  if (overall >= 730) return randInt(4000, 8500);
+  return randInt(1500, 3000);
 }
 
 function createInitialFacilities(level: number): FacilityLevels {

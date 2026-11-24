@@ -5,6 +5,7 @@ import { simulateSeries } from '@/engine/matchEngine';
 import { advancePhaseOrSubstep, isMatchInPhase } from '@/engine/tournamentEngine';
 import {
   calcOverall,
+  estimateSalary,
   generatePlayer,
   generateStaffCandidate,
 } from '@/engine/worldGenerator';
@@ -284,12 +285,15 @@ export function executeWeekdayCommand(
       : 1.0;
 
     const rawMult = practiceMult * ageFactor * youngBonus * coachBonus * traitBonus * regionScale;
-    const totalMult = Math.min(3.0, rawMult);
+    const totalMult = Math.min(1.85, rawMult);
     const nextStats = { ...p.stats };
     for (const k of keys) {
       const cap = getStatCap(p, k);
-      const gain = Math.max(1, Math.round(baseAmount * totalMult));
-      nextStats[k] = Math.min(cap, nextStats[k] + gain);
+      const rawGain = baseAmount * totalMult * 0.65;
+      const gain = Math.floor(rawGain) + (Math.random() < rawGain - Math.floor(rawGain) ? 1 : 0);
+      if (gain > 0) {
+        nextStats[k] = Math.min(cap, nextStats[k] + gain);
+      }
     }
     return {
       ...p,
@@ -380,7 +384,7 @@ export function executeWeekdayCommand(
       rank: 'NONE' as ChampionMasteryRank,
       progress: 0,
     };
-    const gain = Math.round(35 * labSpeedMult * regionScale);
+    const gain = Math.round(20 * labSpeedMult * regionScale);
     let nextProg = current.progress + gain;
     let nextRank = current.rank;
     let evolvedMsg = '';
@@ -1254,7 +1258,11 @@ export function renewPlayerContract(
   const p = state.players[playerId];
   if (!p) return { nextState: state, message: '選手が見つかりません。', success: false };
 
-  const bonus = Math.round(p.salaryPerYear * 0.15 * years);
+  const marketSalary = Math.round(
+    estimateSalary(p.overall) * (p.isFranchisePlayer ? 0.85 : 1.0)
+  );
+  const nextSalary = Math.max(p.salaryPerYear, marketSalary);
+  const bonus = Math.round(nextSalary * 0.15 * years);
   if (club.funds < bonus) {
     return {
       nextState: state,
@@ -1266,10 +1274,11 @@ export function renewPlayerContract(
   const nextClub: Club = { ...club, funds: club.funds - bonus };
   const nextPlayer: Player = {
     ...p,
+    salaryPerYear: nextSalary,
     contractYearsLeft: years,
   };
 
-  const msg = `${p.name} と ${years}年契約を更新しました（契約ボーナス -${bonus.toLocaleString()} Cr）。`;
+  const msg = `${p.name} と ${years}年契約を更新しました（年俸 ${nextSalary.toLocaleString()} Cr / ボーナス -${bonus.toLocaleString()} Cr）。`;
   return {
     success: true,
     message: msg,
@@ -1347,7 +1356,7 @@ export function applyPostMatchProgression(
       const cid = usedChampByRole[role];
       if (cid) {
         const cur = p.masteries[cid] ?? { championId: cid, rank: 'NONE' as ChampionMasteryRank, progress: 0 };
-        let nextProg = cur.progress + 25;
+        let nextProg = cur.progress + 10;
         let nextRank = cur.rank;
         if (nextProg >= 100 && cur.rank !== 'GOD') {
           nextProg -= 100;
