@@ -881,8 +881,13 @@ export function advanceWeek(state: GameState): GameState {
     newsLog: logs,
   });
 
-  // スカウトプール補充
-  const nextScoutPool = [...state.scoutPoolIds];
+  // スカウトプール補充（4ターンごとに古い候補を最大4名入れ替え）
+  const nextTurnNum = transitioned.totalTurns ?? transitioned.currentWeek;
+  let nextScoutPool = [...state.scoutPoolIds];
+  if (nextTurnNum % 4 === 0 && nextScoutPool.length > 8) {
+    const rotateCount = Math.min(4, nextScoutPool.length - 8);
+    nextScoutPool = nextScoutPool.slice(rotateCount);
+  }
   const updatedPlayers = { ...transitioned.players };
   while (nextScoutPool.length < 12) {
     const p = generatePlayer({
@@ -908,9 +913,8 @@ export function advanceWeek(state: GameState): GameState {
     nextAvailStaff.push(s.id);
   }
 
-  const nextTurnNum = transitioned.totalTurns ?? transitioned.currentWeek;
   const nextSponsorOffers =
-    !state.availableSponsorOffers || nextTurnNum % 4 === 0
+    !state.availableSponsorOffers || nextTurnNum % 10 === 0
       ? generateSponsorOffers(transitioned.clubs[transitioned.playerClubId], nextTurnNum)
       : state.availableSponsorOffers;
 
