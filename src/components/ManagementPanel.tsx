@@ -6,15 +6,24 @@ import {
   FACILITY_LABELS,
   generateSponsorOffers,
   getFacilityUpgradeCost,
+  getMaxSponsorSlots,
   getStaffSlotLimit,
 } from '@/engine/weeklyEngine';
 import {
   Club,
   FacilityType,
   SponsorContract,
+  SponsorRank,
   StaffMember,
   StaffRole,
 } from '@/types/game';
+
+const SPONSOR_RANK_BADGE: Record<SponsorRank, { label: string; cls: string }> = {
+  BRONZE: { label: 'BRONZE', cls: 'bg-amber-900/40 text-amber-300 border-amber-700/60' },
+  SILVER: { label: 'SILVER', cls: 'bg-slate-700/50 text-slate-200 border-slate-500/60' },
+  GOLD: { label: 'GOLD', cls: 'bg-yellow-500/20 text-yellow-300 border-yellow-400/60' },
+  PLATINUM: { label: 'PLATINUM', cls: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/60' },
+};
 
 interface ManagementPanelProps {
   mode?: 'FACILITY_STAFF' | 'SPONSOR';
@@ -27,6 +36,7 @@ interface ManagementPanelProps {
   onHireStaff: (staffId: string) => void;
   onFireStaff?: (staffId: string) => void;
   onAcceptSponsor: (offer: SponsorContract) => void;
+  onCancelSponsor?: (sponsorId: string) => void;
 }
 
 function getFacilityLevelDetail(ft: FacilityType, lv: number): string {
@@ -77,6 +87,7 @@ export default function ManagementPanel({
   onHireStaff,
   onFireStaff,
   onAcceptSponsor,
+  onCancelSponsor,
 }: ManagementPanelProps) {
   const sponsorOffers = useMemo(
     () => availableSponsorOffers ?? generateSponsorOffers(club, currentWeek),
@@ -232,58 +243,119 @@ export default function ManagementPanel({
       )}
 
       {/* 3. スポンサー契約 */}
-      {mode === 'SPONSOR' && (
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold text-white">スポンサー契約（契約社数：無制限）</h2>
-        <div className="grid md:grid-cols-2 gap-4">
-          <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-            <h3 className="text-sm font-bold text-slate-200">契約中スポンサー ({club.sponsors.length}社)</h3>
-            {club.sponsors.length === 0 ? (
-              <p className="text-xs text-slate-500">契約中のスポンサーはありません。</p>
-            ) : (
-              club.sponsors.map((sp) => (
-                <div key={sp.id} className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs space-y-1">
-                  <div className="flex justify-between font-bold text-white">
-                    <span>{sp.name}</span>
-                    <span className={sp.isResolved ? 'text-emerald-400' : 'text-amber-300'}>
-                      {sp.isResolved ? '精算済' : `〜第${sp.expiresWeek}週`}
-                    </span>
-                  </div>
-                  <p className="text-slate-400">{sp.targetLabel}</p>
-                  {sp.type === 'PR_COOP' && !sp.isResolved && (
-                    <p className="text-sky-300 font-mono">
-                      PRコマンド進捗: {sp.completedPrCommands ?? 0} / {sp.requiredPrCommands} 回
-                    </p>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-            <h3 className="text-sm font-bold text-slate-200">新規スポンサーオファー</h3>
-            {sponsorOffers.map((offer) => (
-              <div key={offer.id} className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs flex justify-between items-center gap-3">
-                <div className="space-y-1">
-                  <p className="font-bold text-white">{offer.name}</p>
-                  <p className="text-slate-400">{offer.targetLabel}</p>
-                  <p className="text-emerald-300 font-mono">
-                    契約金: +{offer.signingBonus.toLocaleString()} Cr / 成功報酬: +{offer.successReward.toLocaleString()} Cr
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onAcceptSponsor(offer)}
-                  className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold shrink-0 cursor-pointer"
-                >
-                  契約する
-                </button>
+      {mode === 'SPONSOR' && (() => {
+        const maxSlots = getMaxSponsorSlots(club);
+        const activeCount = club.sponsors.filter((s) => !s.isResolved).length;
+        const isFull = activeCount >= maxSlots;
+        return (
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-white">
+                スポンサー契約（契約枠：{activeCount} / {maxSlots} 社）
+              </h2>
+              <span className="text-xs text-slate-400">
+                メディアスタジオ Lv.3で3枠 / Lv.6で4枠（人気度が高いほど高ランク案件が出現）
+              </span>
+            </div>
+            <div className="grid md:grid-cols-2 gap-4">
+              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                <h3 className="text-sm font-bold text-slate-200">
+                  契約中スポンサー ({club.sponsors.length}社)
+                </h3>
+                {club.sponsors.length === 0 ? (
+                  <p className="text-xs text-slate-500">契約中のスポンサーはありません。</p>
+                ) : (
+                  club.sponsors.map((sp) => {
+                    const rBadge = SPONSOR_RANK_BADGE[sp.rank ?? 'BRONZE'];
+                    return (
+                      <div key={sp.id} className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs space-y-1">
+                        <div className="flex justify-between items-center gap-2 font-bold text-white">
+                          <span className="flex items-center gap-1.5">
+                            <span className={`text-[9px] px-1.5 py-0.5 rounded border ${rBadge.cls}`}>
+                              {rBadge.label}
+                            </span>
+                            {sp.name}
+                          </span>
+                          <span className={sp.isResolved ? 'text-emerald-400' : 'text-amber-300'}>
+                            {sp.isResolved ? '精算済' : `〜通算${sp.expiresWeek}T`}
+                          </span>
+                        </div>
+                        <p className="text-slate-400">{sp.targetLabel}</p>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                          <div className="space-y-0.5">
+                            {(sp.weeklyIncome ?? 0) > 0 && (
+                              <p className="text-emerald-300 font-mono">
+                                毎ターン支援: +{(sp.weeklyIncome ?? 0).toLocaleString()} Cr
+                              </p>
+                            )}
+                            {sp.type === 'PR_COOP' && !sp.isResolved && (
+                              <p className="text-sky-300 font-mono">
+                                PR進捗: {sp.completedPrCommands ?? 0} / {sp.requiredPrCommands} 回
+                              </p>
+                            )}
+                            {sp.type === 'YOUTH_SUPPORT' && !sp.isResolved && (
+                              <p className="text-sky-300 font-mono">
+                                若手特訓進捗: {sp.completedYouthDrills ?? 0} / {sp.requiredYouthDrills ?? 2} 回
+                              </p>
+                            )}
+                            {sp.type === 'POPULARITY' && !sp.isResolved && (
+                              <p className={`font-mono ${club.fanPopularity >= (sp.minPopularity ?? 0) ? 'text-emerald-300' : 'text-rose-400'}`}>
+                                人気度: {club.fanPopularity} / {sp.minPopularity ?? 0}
+                              </p>
+                            )}
+                          </div>
+                          {onCancelSponsor && (
+                            <button
+                              type="button"
+                              onClick={() => onCancelSponsor(sp.id)}
+                              className="px-2 py-1 rounded bg-rose-950/70 hover:bg-rose-900 border border-rose-800/70 text-[10px] text-rose-200 cursor-pointer"
+                            >
+                              {sp.isResolved ? '削除' : `解約 (-${Math.round(sp.signingBonus * 0.5).toLocaleString()}Cr)`}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-      )}
+
+              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
+                <h3 className="text-sm font-bold text-slate-200">新規スポンサーオファー</h3>
+                {sponsorOffers.map((offer) => {
+                  const rBadge = SPONSOR_RANK_BADGE[offer.rank ?? 'BRONZE'];
+                  return (
+                    <div key={offer.id} className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs flex justify-between items-center gap-3">
+                      <div className="space-y-1">
+                        <p className="font-bold text-white flex items-center gap-1.5">
+                          <span className={`text-[9px] px-1.5 py-0.5 rounded border ${rBadge.cls}`}>
+                            {rBadge.label}
+                          </span>
+                          {offer.name}
+                        </p>
+                        <p className="text-slate-400">{offer.targetLabel}</p>
+                        <p className="text-emerald-300 font-mono">
+                          契約金: +{offer.signingBonus.toLocaleString()} Cr
+                          {(offer.weeklyIncome ?? 0) > 0 && ` / 毎週 +${(offer.weeklyIncome ?? 0).toLocaleString()} Cr`}
+                          {offer.successReward > 0 && ` / 達成 +${offer.successReward.toLocaleString()} Cr`}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={isFull}
+                        onClick={() => onAcceptSponsor(offer)}
+                        className="px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white font-bold shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        {isFull ? '枠上限' : '契約する'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
     </div>
   );
 }

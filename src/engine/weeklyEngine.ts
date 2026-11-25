@@ -22,6 +22,7 @@ import {
   SeasonPhase,
   SeriesFormat,
   SponsorContract,
+  SponsorRank,
   StaffRole,
   WeekdayCommandType,
 } from '@/types/game';
@@ -354,6 +355,16 @@ export function executeWeekdayCommand(
     let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'MOV'], 4);
     p = { ...p, fatigue: Math.min(100, p.fatigue + 18) };
     nextPlayers[pid] = p;
+    if (p.age <= 20) {
+      let youthUpdated = false;
+      nextClub.sponsors = nextClub.sponsors.map((sp) => {
+        if (!youthUpdated && sp.type === 'YOUTH_SUPPORT' && !sp.isResolved) {
+          youthUpdated = true;
+          return { ...sp, completedYouthDrills: (sp.completedYouthDrills ?? 0) + 1 };
+        }
+        return sp;
+      });
+    }
     summary = `🎯 ${p.name} の個人集中特訓を実施！LAN / MEC / MOV が大きく成長しました（${p.name} 疲労+18）。`;
   } else if (command === 'TACTICAL_STYLE') {
     const arch: Archetype = targetArchetype ?? state.currentPatch?.favoredArchetype ?? 'DIVE';
@@ -432,8 +443,10 @@ export function executeWeekdayCommand(
     );
     const popGain = Math.round((8 + (hasStreamStar ? 4 : 0)) * mediaMult * regionScale);
     nextClub.fanPopularity = Math.min(999, nextClub.fanPopularity + popGain);
+    let prUpdated = false;
     nextClub.sponsors = nextClub.sponsors.map((sp) => {
-      if (sp.type === 'PR_COOP' && !sp.isResolved) {
+      if (!prUpdated && sp.type === 'PR_COOP' && !sp.isResolved) {
+        prUpdated = true;
         return { ...sp, completedPrCommands: (sp.completedPrCommands ?? 0) + 1 };
       }
       return sp;
@@ -628,47 +641,131 @@ export function hireStaffMember(
 /**
  * スポンサー契約オファー生成（3タイプ）
  */
+export function getMaxSponsorSlots(club: Club): number {
+  const mediaLv = club.facilities.MEDIA_STUDIO;
+  if (mediaLv >= 6) return 4;
+  if (mediaLv >= 3) return 3;
+  return 2;
+}
+
+const SPONSOR_RANK_MULT: Record<SponsorRank, number> = {
+  BRONZE: 1.0,
+  SILVER: 1.45,
+  GOLD: 2.0,
+  PLATINUM: 2.8,
+};
+
+function pickSponsorRank(club: Club): SponsorRank {
+  const score = club.fanPopularity + (club.tier === 1 ? 220 : club.tier === 2 ? 90 : 0);
+  const roll = Math.random() * 100 + score * 0.12;
+  if (roll >= 155 && club.tier === 1) return 'PLATINUM';
+  if (roll >= 115) return 'GOLD';
+  if (roll >= 70) return 'SILVER';
+  return 'BRONZE';
+}
+
+/**
+ * スポンサー契約オファー生成（複数業種・ランク・継続支援金制）
+ */
 export function generateSponsorOffers(club: Club, currentTurn: number): SponsorContract[] {
-  const tierMult = club.tier === 1 ? 4 : club.tier === 2 ? 2 : 1;
-  const popBonus = Math.round(club.fanPopularity * 15);
+  const tierMult = club.tier === 1 ? 3.2 : club.tier === 2 ? 1.8 : 1.0;
+  const popBonus = Math.round(club.fanPopularity * 8);
   const expires = currentTurn + 12;
+  const uid = `${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+
+  const prNames = ['ヴァロリア・エナジー', 'ハイパーX・カフェ', 'ルミナス飲料', 'アーク・モバイル'];
+  const perfNames = ['ネクサス・ギア', 'タイタンPC工房', 'クロノス金融', 'アペックス半導体'];
+  const youthNames = ['未来育成財団', 'ネクストジェン証券', 'オリオン学園グループ', 'スターライト出版'];
+  const popNames = ['ストリーム・ライブ', 'パルス・アパレル', 'ノヴァ・オーディオ', 'エコー・メディア'];
+
+  const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+
+  const prRank = pickSponsorRank(club);
+  const prReq = prRank === 'PLATINUM' ? 4 : prRank === 'GOLD' ? 3 : 2;
+  const prMult = SPONSOR_RANK_MULT[prRank] * tierMult;
+
+  const perfRank = pickSponsorRank(club);
+  const perfMult = SPONSOR_RANK_MULT[perfRank] * tierMult;
+
+  const youthRank = pickSponsorRank(club);
+  const youthReq = youthRank === 'PLATINUM' || youthRank === 'GOLD' ? 3 : 2;
+  const youthMult = SPONSOR_RANK_MULT[youthRank] * tierMult;
+
+  const popRank = pickSponsorRank(club);
+  const minPop = Math.max(40, Math.min(750, Math.round(club.fanPopularity * 0.9 + (popRank === 'PLATINUM' ? 120 : popRank === 'GOLD' ? 60 : 20))));
+  const popMult = SPONSOR_RANK_MULT[popRank] * tierMult;
 
   const offers: SponsorContract[] = [
     {
-      id: `sp_pr_${Date.now()}_1`,
-      name: 'ヴァロリア・エナジー社（広報協力型）',
+      id: `sp_pr_${uid}_1`,
+      name: `${pick(prNames)}（広報協力）`,
       type: 'PR_COOP',
-      signingBonus: 3000 * tierMult + popBonus,
-      successReward: 1500 * tierMult,
-      requiredPrCommands: 3,
+      rank: prRank,
+      signingBonus: Math.round(1400 * prMult + popBonus * 0.5),
+      weeklyIncome: Math.round(350 * prMult),
+      successReward: Math.round(2800 * prMult),
+      requiredPrCommands: prReq,
       completedPrCommands: 0,
-      targetLabel: '期間中に配信・広報コマンドを3回実行（未達時は契約金1.5倍違約金）',
+      targetLabel: `期間中に配信・PRを${prReq}回実行（未達時は契約金1.2倍違約金）`,
       expiresWeek: expires,
       isResolved: false,
     },
     {
-      id: `sp_perf_${Date.now()}_2`,
-      name: 'ネクサス・ギア株式会社（成績連動型）',
+      id: `sp_perf_${uid}_2`,
+      name: `${pick(perfNames)}（成績連動）`,
       type: 'PERFORMANCE',
-      signingBonus: 1000 * tierMult,
-      successReward: 8500 * tierMult,
+      rank: perfRank,
+      signingBonus: Math.round(800 * perfMult),
+      weeklyIncome: Math.round(300 * perfMult),
+      successReward: Math.round(6500 * perfMult),
       targetCondition: club.tier === 3 ? 'PROMOTION' : 'PLAYOFF',
-      targetLabel: club.tier === 3 ? '昇格戦進出または上位フィニッシュで特大報酬' : 'プレイオフ進出で特大報酬',
+      targetLabel: club.tier === 3 ? '昇格戦または上位進出で達成ボーナス' : 'プレイオフ／国際大会進出で達成ボーナス',
+      expiresWeek: expires,
+      isResolved: false,
+    },
+    {
+      id: `sp_youth_${uid}_3`,
+      name: `${pick(youthNames)}（若手育成支援）`,
+      type: 'YOUTH_SUPPORT',
+      rank: youthRank,
+      signingBonus: Math.round(1000 * youthMult),
+      weeklyIncome: Math.round(320 * youthMult),
+      successReward: Math.round(3200 * youthMult),
+      requiredYouthDrills: youthReq,
+      completedYouthDrills: 0,
+      targetLabel: `20歳以下の個人特訓を${youthReq}回実施で達成ボーナス`,
+      expiresWeek: expires,
+      isResolved: false,
+    },
+    {
+      id: `sp_pop_${uid}_4`,
+      name: `${pick(popNames)}（人気連動）`,
+      type: 'POPULARITY',
+      rank: popRank,
+      signingBonus: Math.round(900 * popMult),
+      weeklyIncome: Math.round(480 * popMult),
+      successReward: Math.round(2400 * popMult),
+      minPopularity: minPop,
+      targetLabel: `ファン人気度 ${minPop} 以上維持で毎週支援金＆満了ボーナス`,
       expiresWeek: expires,
       isResolved: false,
     },
   ];
 
-  if (club.fanPopularity >= 40 || Math.random() < 0.35) {
+  if (club.fanPopularity >= 120 && Math.random() < 0.25) {
+    const patRank = pickSponsorRank(club);
+    const patMult = SPONSOR_RANK_MULT[patRank] * tierMult;
     offers.push({
-      id: `sp_pat_${Date.now()}_3`,
-      name: '匿名富豪パトロン（純粋応援型）',
+      id: `sp_pat_${uid}_5`,
+      name: '匿名パトロン（純粋支援）',
       type: 'PATRON',
-      signingBonus: 2500 * tierMult + popBonus,
+      rank: patRank,
+      signingBonus: Math.round(1800 * patMult + popBonus * 0.4),
+      weeklyIncome: Math.round(400 * patMult),
       successReward: 0,
-      targetLabel: 'ノルマ・コマンド消費なし（純粋支援枠）',
+      targetLabel: 'ノルマなし・毎ターン支援金（期間満了まで継続）',
       expiresWeek: expires,
-      isResolved: true,
+      isResolved: false,
     });
   }
 
@@ -680,7 +777,10 @@ export function acceptSponsorOffer(
   offer: SponsorContract
 ): GameState {
   const club = state.clubs[state.playerClubId];
-  // 同じIDのオファーが重複契約されないようにチェックし、オファー一覧から削除
+  const activeCount = club.sponsors.filter((s) => !s.isResolved).length;
+  if (activeCount >= getMaxSponsorSlots(club)) {
+    return state;
+  }
   if (club.sponsors.some((s) => s.id === offer.id)) {
     return state;
   }
@@ -706,6 +806,46 @@ export function acceptSponsorOffer(
       },
       ...state.newsLog,
     ],
+  };
+}
+
+export function cancelSponsorContract(
+  state: GameState,
+  sponsorId: string
+): { nextState: GameState; message: string; success: boolean } {
+  const club = state.clubs[state.playerClubId];
+  const target = club.sponsors.find((s) => s.id === sponsorId);
+  if (!target) {
+    return { nextState: state, message: '対象のスポンサーが見つかりません。', success: false };
+  }
+  const fee = target.isResolved ? 0 : Math.round(target.signingBonus * 0.5);
+  if (club.funds < fee) {
+    return {
+      nextState: state,
+      message: `中途解約の違約金 (${fee.toLocaleString()} Cr) が不足しています。`,
+      success: false,
+    };
+  }
+  const nextClub: Club = {
+    ...club,
+    funds: club.funds - fee,
+    sponsors: club.sponsors.filter((s) => s.id !== sponsorId),
+  };
+  const msg =
+    fee > 0
+      ? `${target.name} との契約を中途解約しました（違約金 -${fee.toLocaleString()} Cr）。`
+      : `${target.name} をリストから整理しました。`;
+  return {
+    success: true,
+    message: msg,
+    nextState: {
+      ...state,
+      clubs: { ...state.clubs, [club.id]: nextClub },
+      newsLog: [
+        { week: state.currentWeek, year: state.year, message: msg, type: 'FINANCE' },
+        ...state.newsLog,
+      ],
+    },
   };
 }
 
@@ -827,52 +967,107 @@ export function advanceWeek(state: GameState): GameState {
     nextPlayers[pid] = p;
   }
 
-  // スポンサー期限・成績連動判定
+  // スポンサー継続支援金・期限・成績連動判定（満了/達成時は自動整理して枠を空ける）
   const turnNow = state.totalTurns ?? state.currentWeek;
   const hasPlayoffOrPromo = nextSchedule.some(
     (m) =>
       (m.homeClubId === pClub.id || m.awayClubId === pClub.id) &&
       (m.competitionName.includes('プレイオフ') || m.competitionName.includes('プロモーション') || m.competitionName.includes('Worlds') || m.competitionName.includes('MSI'))
   );
-  pClub.sponsors = pClub.sponsors.map((sp) => {
-    if (!sp.isResolved && sp.type === 'PERFORMANCE' && hasPlayoffOrPromo) {
-      pClub.funds += sp.successReward;
-      logs.unshift({
-        week: state.currentWeek,
-        year: state.year,
-        message: `💰 成績連動スポンサー ${sp.name} のノルマ達成！成功報酬 +${sp.successReward.toLocaleString()} Cr を獲得！`,
-        type: 'FINANCE',
-      });
-      return { ...sp, isResolved: true };
-    }
-    if (!sp.isResolved && turnNow >= sp.expiresWeek) {
-      if (sp.type === 'PR_COOP') {
-        const done = sp.completedPrCommands ?? 0;
-        const req = sp.requiredPrCommands ?? 1;
-        if (done >= req) {
-          pClub.funds += sp.successReward;
-          logs.unshift({
-            week: state.currentWeek,
-            year: state.year,
-            message: `${sp.name} のPRノルマ達成！報酬 +${sp.successReward.toLocaleString()} Cr を獲得。`,
-            type: 'FINANCE',
-          });
+  let weeklySponsorTotal = 0;
+  pClub.sponsors = pClub.sponsors
+    .map((sp) => {
+      if (!sp.isResolved && (sp.weeklyIncome ?? 0) > 0) {
+        if (sp.type !== 'POPULARITY' || pClub.fanPopularity >= (sp.minPopularity ?? 0)) {
+          weeklySponsorTotal += sp.weeklyIncome ?? 0;
+        }
+      }
+      if (!sp.isResolved && sp.type === 'PERFORMANCE' && hasPlayoffOrPromo) {
+        pClub.funds += sp.successReward;
+        logs.unshift({
+          week: state.currentWeek,
+          year: state.year,
+          message: `💰 成績連動スポンサー ${sp.name} のノルマ達成！成功報酬 +${sp.successReward.toLocaleString()} Cr を獲得！`,
+          type: 'FINANCE',
+        });
+        return { ...sp, isResolved: true };
+      }
+      if (!sp.isResolved && turnNow >= sp.expiresWeek) {
+        if (sp.type === 'PR_COOP') {
+          const done = sp.completedPrCommands ?? 0;
+          const req = sp.requiredPrCommands ?? 1;
+          if (done >= req) {
+            pClub.funds += sp.successReward;
+            logs.unshift({
+              week: state.currentWeek,
+              year: state.year,
+              message: `💰 ${sp.name} のPRノルマ達成！報酬 +${sp.successReward.toLocaleString()} Cr を獲得。`,
+              type: 'FINANCE',
+            });
+          } else {
+            const penalty = Math.round(sp.signingBonus * 1.2);
+            pClub.funds -= penalty;
+            pClub.fanPopularity = Math.max(0, pClub.fanPopularity - 40);
+            logs.unshift({
+              week: state.currentWeek,
+              year: state.year,
+              message: `⚠️ ${sp.name} のPRノルマ未達！違約金 -${penalty.toLocaleString()} Cr ＆ 人気 -40。`,
+              type: 'FINANCE',
+            });
+          }
+        } else if (sp.type === 'YOUTH_SUPPORT') {
+          const done = sp.completedYouthDrills ?? 0;
+          const req = sp.requiredYouthDrills ?? 2;
+          if (done >= req) {
+            pClub.funds += sp.successReward;
+            logs.unshift({
+              week: state.currentWeek,
+              year: state.year,
+              message: `💰 ${sp.name} の若手育成目標達成！報酬 +${sp.successReward.toLocaleString()} Cr を獲得。`,
+              type: 'FINANCE',
+            });
+          } else {
+            logs.unshift({
+              week: state.currentWeek,
+              year: state.year,
+              message: `${sp.name} の契約期間が終了しました（育成目標未達）。`,
+              type: 'FINANCE',
+            });
+          }
+        } else if (sp.type === 'POPULARITY') {
+          if (pClub.fanPopularity >= (sp.minPopularity ?? 0)) {
+            pClub.funds += sp.successReward;
+            logs.unshift({
+              week: state.currentWeek,
+              year: state.year,
+              message: `💰 ${sp.name} の人気度目標を維持！満了ボーナス +${sp.successReward.toLocaleString()} Cr を獲得。`,
+              type: 'FINANCE',
+            });
+          } else {
+            logs.unshift({
+              week: state.currentWeek,
+              year: state.year,
+              message: `${sp.name} の契約期間が終了しました（人気度基準未達）。`,
+              type: 'FINANCE',
+            });
+          }
         } else {
-          const penalty = Math.round(sp.signingBonus * 1.5);
-          pClub.funds -= penalty;
-          pClub.fanPopularity = Math.max(0, pClub.fanPopularity - 50);
           logs.unshift({
             week: state.currentWeek,
             year: state.year,
-            message: `⚠️ ${sp.name} のPRノルマ未達！違約金 -${penalty.toLocaleString()} Cr ＆ 人気 -50。`,
+            message: `${sp.name} とのスポンサー契約が期間満了しました。`,
             type: 'FINANCE',
           });
         }
+        return { ...sp, isResolved: true };
       }
-      return { ...sp, isResolved: true };
-    }
-    return sp;
-  });
+      return sp;
+    })
+    .filter((sp) => !sp.isResolved && turnNow < sp.expiresWeek);
+
+  if (weeklySponsorTotal > 0) {
+    pClub.funds += weeklySponsorTotal;
+  }
 
   nextClubs[pClub.id] = pClub;
 

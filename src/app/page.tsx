@@ -26,9 +26,11 @@ import {
   advanceWeek,
   applyPostMatchProgression,
   ARCHETYPE_LABELS,
+  cancelSponsorContract,
   convertPlayerToCoach,
   executeWeekdayCommand,
   fireStaffMember,
+  getMaxSponsorSlots,
   getPhaseLabel,
   hasUpperScrimOpponent,
   hireStaffMember,
@@ -210,8 +212,19 @@ export default function Home() {
   };
 
   const handleAcceptSponsor = (offer: SponsorContract) => {
+    const activeCount = playerClub.sponsors.filter((s) => !s.isResolved).length;
+    const maxSlots = getMaxSponsorSlots(playerClub);
+    if (activeCount >= maxSlots) {
+      setToastMsg(`スポンサー契約枠（最大 ${maxSlots} 社）がいっぱいです。`);
+      return;
+    }
     const next = acceptSponsorOffer(gameState, offer);
     updateAndSave(next, `${offer.name} と契約しました！`);
+  };
+
+  const handleCancelSponsor = (sponsorId: string) => {
+    const res = cancelSponsorContract(gameState, sponsorId);
+    updateAndSave(res.nextState, res.message);
   };
 
   const handleScoutPlayer = (playerId: string) => {
@@ -875,6 +888,7 @@ export default function Home() {
             onHireStaff={handleHireStaff}
             onFireStaff={handleFireStaff}
             onAcceptSponsor={handleAcceptSponsor}
+            onCancelSponsor={handleCancelSponsor}
           />
         )}
 
@@ -890,6 +904,7 @@ export default function Home() {
             onHireStaff={handleHireStaff}
             onFireStaff={handleFireStaff}
             onAcceptSponsor={handleAcceptSponsor}
+            onCancelSponsor={handleCancelSponsor}
           />
         )}
 

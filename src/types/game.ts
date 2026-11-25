@@ -149,19 +149,29 @@ export type FacilityType =
 
 export type FacilityLevels = Record<FacilityType, number>; // 各1〜8
 
-export type SponsorType = 'PR_COOP' | 'PERFORMANCE' | 'PATRON';
+export type SponsorType = 'PR_COOP' | 'PERFORMANCE' | 'YOUTH_SUPPORT' | 'POPULARITY' | 'PATRON';
+
+export type SponsorRank = 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
 
 export interface SponsorContract {
   id: string;
   name: string;
   type: SponsorType;
-  /** 契約金（一括または分割） */
+  rank?: SponsorRank;
+  /** 契約金（一括） */
   signingBonus: number;
+  /** 毎週の継続支援金 */
+  weeklyIncome?: number;
   /** 目標達成報酬 */
   successReward: number;
   /** 広報協力型：必要PRコマンド回数 */
   requiredPrCommands?: number;
   completedPrCommands?: number;
+  /** 若手育成支援型：必要個人特訓回数 */
+  requiredYouthDrills?: number;
+  completedYouthDrills?: number;
+  /** 人気連動型：必要ファン人気度 */
+  minPopularity?: number;
   /** 成績連動型：達成条件キー */
   targetCondition?: 'PROMOTION' | 'PLAYOFF' | 'INTERNATIONAL' | 'WORLDS_TOP8';
   targetLabel: string;
