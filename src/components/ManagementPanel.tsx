@@ -26,7 +26,7 @@ const SPONSOR_RANK_BADGE: Record<SponsorRank, { label: string; cls: string }> = 
 };
 
 interface ManagementPanelProps {
-  mode?: 'FACILITY_STAFF' | 'SPONSOR';
+  mode?: 'FACILITY' | 'STAFF' | 'SPONSOR';
   club: Club;
   currentWeek: number;
   staffMap: Record<string, StaffMember>;
@@ -77,7 +77,7 @@ const STAFF_ROLES: { role: StaffRole; label: string }[] = [
 ];
 
 export default function ManagementPanel({
-  mode = 'FACILITY_STAFF',
+  mode = 'FACILITY',
   club,
   currentWeek,
   staffMap,
@@ -97,9 +97,7 @@ export default function ManagementPanel({
 
   return (
     <div className="space-y-8">
-      {mode === 'FACILITY_STAFF' && (
-        <>
-          {/* 1. クラブ施設アップグレード */}
+      {mode === 'FACILITY' && (
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-white">クラブ施設アップグレード (最大 Lv.8)</h2>
@@ -155,8 +153,10 @@ export default function ManagementPanel({
               })}
             </div>
           </section>
+      )}
 
-          {/* 2. スタッフシステム */}
+      {/* 2. スタッフシステム */}
+      {mode === 'STAFF' && (
           <section className="space-y-3">
         <h2 className="text-lg font-bold text-white">スタッフ雇用状況（最大14枠）</h2>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
@@ -239,7 +239,6 @@ export default function ManagementPanel({
           </div>
         </div>
       </section>
-        </>
       )}
 
       {/* 3. スポンサー契約 */}
