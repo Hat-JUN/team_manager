@@ -320,7 +320,8 @@ function settleSplitFinancesAndCP(
   state: GameState,
   nextClubs: Record<string, Club>,
   logs: GameState['newsLog'],
-  splitNum: 1 | 2 | 3
+  splitNum: 1 | 2 | 3,
+  schedule: ScheduledMatch[] = []
 ): void {
   const pClub = { ...nextClubs[state.playerClubId] };
   const rosterIds = [...ROLES.map((r) => pClub.starterIds[r]), ...pClub.subIds];
@@ -372,6 +373,36 @@ function settleSplitFinancesAndCP(
           championshipPoints: nextClubs[c.id].championshipPoints + rankPts + c.splitWins * 3,
         };
       });
+    }
+  }
+
+  // プレイオフ優勝・準優勝ボーナスCP（レギュラー順位よりプレイオフ優勝の価値を重視）
+  const poFinal = schedule
+    .filter(
+      (m) =>
+        (m.competitionName.includes(`Split ${splitNum} プレイオフ決勝`) ||
+          m.competitionName.includes(`Split ${splitNum} プレイオフ グランドファイナル`) ||
+          (m.competitionName.includes(`Split ${splitNum} プレイオフ`) && m.competitionName.includes('決勝'))) &&
+        !m.competitionName.includes('勝者側') &&
+        !m.competitionName.includes('敗者側') &&
+        m.isCompleted &&
+        m.winnerClubId
+    )
+    .pop();
+  if (poFinal?.winnerClubId && nextClubs[poFinal.winnerClubId]) {
+    const winId = poFinal.winnerClubId;
+    const loseId = winId === poFinal.homeClubId ? poFinal.awayClubId : poFinal.homeClubId;
+    const champBonus = splitNum === 3 ? 120 : splitNum === 2 ? 80 : 60;
+    const runnerBonus = Math.round(champBonus * 0.5);
+    nextClubs[winId] = {
+      ...nextClubs[winId],
+      championshipPoints: nextClubs[winId].championshipPoints + champBonus,
+    };
+    if (nextClubs[loseId]) {
+      nextClubs[loseId] = {
+        ...nextClubs[loseId],
+        championshipPoints: nextClubs[loseId].championshipPoints + runnerBonus,
+      };
     }
   }
 }
@@ -971,6 +1002,18 @@ function startWorldsPhase(
     new Set([...nextBonuses.worldsExtraMinorRegions, ...minorRegionsAll])
   ).slice(0, 2);
 
+  const sp3Final = nextSchedule
+    .filter(
+      (m) =>
+        (m.competitionName.includes('Split 3 プレイオフ決勝') ||
+          m.competitionName.includes('Split 3 プレイオフ グランドファイナル') ||
+          (m.competitionName.includes('Split 3 プレイオフ') && m.competitionName.includes('決勝'))) &&
+        !m.competitionName.includes('勝者側') &&
+        !m.competitionName.includes('敗者側') &&
+        m.isCompleted
+    )
+    .pop();
+
   for (const rid of regionIds) {
     const reg = REGIONS[rid];
     const t1 = Object.values(nextClubs)
@@ -979,7 +1022,15 @@ function startWorldsPhase(
     const hasMajorExtra = effectiveExtraMajors.includes(rid);
     const hasMinorExtra = effectiveExtraMinors.includes(rid);
     const slots = reg.category === 'MAJOR' ? (hasMajorExtra ? 4 : 3) : hasMinorExtra ? 2 : 1;
-    t1.slice(0, slots).forEach((c, idx) => {
+
+    // Split 3 プレイオフ優勝チームは第1シードとしてWorlds出場権を確定
+    let ordered: Club[] = t1;
+    if (rid === pClub.regionId && pClub.tier === 1 && sp3Final?.winnerClubId && nextClubs[sp3Final.winnerClubId]) {
+      const sp3Champ = nextClubs[sp3Final.winnerClubId];
+      ordered = [sp3Champ, ...t1.filter((c) => c.id !== sp3Champ.id)];
+    }
+
+    ordered.slice(0, slots).forEach((c, idx) => {
       worldsTeams.push(c);
       if (c.id === pClub.id) playerWorldsSeed = idx + 1;
     });
@@ -1354,7 +1405,7 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
     }
 
     const finishSplit = () => {
-      settleSplitFinancesAndCP(state, nextClubs, logs, splitNum);
+      settleSplitFinancesAndCP(state, nextClubs, logs, splitNum, nextSchedule);
       if (splitNum === 1) {
         return startSpringClashPhase(state, nextClubs, nextSchedule, nextHistory, nextBonuses, logs);
       }
