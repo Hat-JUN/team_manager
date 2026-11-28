@@ -723,16 +723,16 @@ function startMsiPhase(
           ...directSwissClubs.map((c) => ({ clubId: c.id, group: 'メイン・スイス直行 (10チーム)', wins: 0, losses: 0, status: 'QUALIFIED' as const })),
         ],
       };
-      const piOpp1 = playInClubs.find((c) => c.id !== pClub.id) ?? opp1;
-      const piOpp2 = playInClubs.find((c) => c.id !== pClub.id && c.id !== piOpp1.id) ?? opp2;
-      nextSchedule.push(
-        makeMatch(1, 'MSI STEP1 プレイイン第1戦 (Bo1)', pClub.id, piOpp1.id, 'Bo1', false),
-        makeMatch(2, 'MSI STEP1 プレイイン第2戦 (Bo1)', pClub.id, piOpp2.id, 'Bo1', false)
-      );
+      const piOpps = playInClubs.filter((c) => c.id !== pClub.id).slice(0, 7);
+      piOpps.forEach((mOpp, idx) => {
+        nextSchedule.push(
+          makeMatch(idx + 1, `MSI STEP1 プレイイン第${idx + 1}戦 (Bo1)`, pClub.id, mOpp.id, 'Bo1', false)
+        );
+      });
       logs.unshift({
         week: 1,
         year: state.year,
-        message: `🌍 ${pClub.name} が『MSI』STEP1 プレイインから出場します（Bo1×2戦）！`,
+        message: `🌍 ${pClub.name} が『MSI』STEP1 プレイインから出場します（8チームBo1総当たり×${piOpps.length}戦）！`,
         type: 'AWARD',
       });
       return {
@@ -1759,16 +1759,17 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         (m) => m.competitionName.includes('MSI STEP1') && m.isCompleted && (m.homeClubId === pClub.id || m.awayClubId === pClub.id)
       );
       const wins = piDone.filter((m) => m.winnerClubId === pClub.id).length;
-      if (wins >= 1) {
-        const piClubs = nextActiveIntl.standings
-          .filter((s) => s.group.includes('Play-In'))
-          .map((s) => nextClubs[s.clubId])
-          .filter(Boolean);
+      const piClubs = nextActiveIntl.standings
+        .filter((s) => s.group.includes('Play-In'))
+        .map((s) => nextClubs[s.clubId])
+        .filter(Boolean);
+      const piRes = makeIntlStandings(piClubs, 'Play-In', 7, 6, nextClubs, pClub.id, wins, piDone.length - wins);
+      const playerQualifiedPi = piRes.find((e) => e.clubId === pClub.id)?.status === 'QUALIFIED';
+      if (playerQualifiedPi) {
         const directClubs = nextActiveIntl.standings
           .filter((s) => s.group.includes('直行'))
           .map((s) => nextClubs[s.clubId])
           .filter(Boolean);
-        const piRes = makeIntlStandings(piClubs, 'Play-In', 7, 6, nextClubs, pClub.id, wins, piDone.length - wins);
         const piQualified = piRes.filter((e) => e.status === 'QUALIFIED').map((e) => nextClubs[e.clubId]).filter(Boolean);
         const swiss16 = Array.from(new Set([...directClubs, ...piQualified, pClub])).slice(0, 16);
         const opp1 = swiss16.find((c) => c.id !== pClub.id) ?? pClub;
