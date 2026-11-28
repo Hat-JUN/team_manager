@@ -375,7 +375,7 @@ export interface InternationalStandingEntry {
 }
 
 export interface ActiveInternationalTournament {
-  name: 'Spring Clash' | 'MSI' | 'World Championship' | 'Tier 2 Cup';
+  name: 'Spring Clash' | 'MSI' | 'World Championship' | 'Tier 2 Cup' | 'Nations Festival';
   step: 1 | 2 | 3 | 4;
   stepLabel: string;
   isHardFearless: boolean;

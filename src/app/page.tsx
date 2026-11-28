@@ -168,9 +168,8 @@ export default function Home() {
   const region = REGIONS[gameState.playerRegionId];
   const isNoMatchPhase =
     gameState.currentPhase === 'OFFSEASON' ||
-    gameState.currentPhase === 'NATIONS_FESTIVAL' ||
     gameState.currentPhase === 'AWARDS_SETTLEMENT' ||
-    gameState.phaseMaxTurns === 5;
+    gameState.phaseMaxTurns !== undefined;
   const maxCmdsThisTurn =
     isNoMatchPhase || gameState.activeInternational?.name === 'Tier 2 Cup' ? 2 : 1;
   const rawTurnMatches = isNoMatchPhase
@@ -345,6 +344,7 @@ export default function Home() {
       (m.competitionName.includes('Spring Clash') ||
         m.competitionName.includes('MSI') ||
         m.competitionName.includes('Tier 2 Cup') ||
+        m.competitionName.includes('Nations Festival') ||
         m.competitionName.includes('Worlds')) &&
       !m.competitionName.includes('決勝') &&
       !m.competitionName.includes('準決勝') &&
@@ -403,6 +403,7 @@ export default function Home() {
       m.competitionName.includes('Spring Clash 決勝') ||
       m.competitionName.includes('MSI STEP3 グランドファイナル') ||
       m.competitionName.includes('Tier 2 Cup STEP3 グランドファイナル') ||
+      m.competitionName.includes('Nations Festival 決勝') ||
       m.competitionName.includes('Worlds STEP4 決勝');
     const isDomesticFinal =
       (m.competitionName.includes('プレイオフ決勝') ||
@@ -414,6 +415,8 @@ export default function Home() {
       const oppClub = nextClubs[loserId];
       const title = m.competitionName.includes('Worlds')
         ? 'World Championship'
+        : m.competitionName.includes('Nations Festival')
+        ? 'Nations Festival'
         : m.competitionName.includes('Tier 2 Cup')
         ? 'Tier 2 Cup'
         : m.competitionName.includes('MSI')

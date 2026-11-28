@@ -859,11 +859,10 @@ export function advanceWeek(state: GameState): GameState {
   const nextSchedule = [...state.schedule];
   const logs = [...state.newsLog];
 
-  // 1. 現在フェーズ・今ターンの未消化マッチをシミュレート（オフシーズンや不参加国際期間では消化しない）
+  // 1. 現在フェーズ・今ターンの未消化マッチをシミュレート（オフシーズンや観戦・休暇期間では消化しない）
   const isActiveMatchTurn =
-    state.phaseMaxTurns !== 5 &&
+    state.phaseMaxTurns === undefined &&
     state.currentPhase !== 'OFFSEASON' &&
-    state.currentPhase !== 'NATIONS_FESTIVAL' &&
     state.currentPhase !== 'AWARDS_SETTLEMENT';
 
   if (isActiveMatchTurn) {

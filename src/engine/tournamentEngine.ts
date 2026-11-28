@@ -61,6 +61,8 @@ export function isMatchInPhase(match: ScheduledMatch, phase: SeasonPhase): boole
         name.includes('昇格入れ替え戦') ||
         name.includes('プロモーション')
       );
+    case 'NATIONS_FESTIVAL':
+      return name.includes('Nations Festival');
     case 'WORLDS':
       return name.includes('Worlds');
     default:
@@ -1135,12 +1137,12 @@ function startPromotionOrNationsPhase(
     };
   }
 
-  // Tier 1 (非最下位): Nations Festivalへ
+  // Tier 1 (非最下位): 他Tierの昇格・入替戦とスケジュールを揃えるため3ターンの調整期間へ
   if (pClub.tier === 1) {
     logs.unshift({
       week: 1,
       year: state.year,
-      message: `🌏 5大地域対抗戦『Nations Festival』が開幕しました！`,
+      message: `📋 地域プロモーション期間（昇格・入替戦観戦）— 3ターンの調整期間（コマンド×2）に入ります。`,
       type: 'INFO',
     });
     return {
@@ -1150,9 +1152,9 @@ function startPromotionOrNationsPhase(
       tournamentHistory: nextHistory,
       internationalBonuses: nextBonuses,
       activeInternational: null,
-      currentPhase: 'NATIONS_FESTIVAL',
+      currentPhase: 'PROMOTION',
       currentWeek: 1,
-      phaseMaxTurns: 1,
+      phaseMaxTurns: 3,
       totalTurns: (state.totalTurns ?? state.currentWeek) + 1,
       commandsRemainingThisWeek: 2,
       newsLog: logs,
@@ -1189,7 +1191,138 @@ function startPromotionOrNationsPhase(
     };
   }
 
-  // シーズンファイナル不参加ならNations Festivalへ
+  // シーズンファイナル不参加のTier2/3も3ターンの調整期間へ
+  logs.unshift({
+    week: 1,
+    year: state.year,
+    message: `📋 地域プロモーション期間（昇格戦観戦）— 3ターンの強化期間（コマンド×2）に入ります。`,
+    type: 'INFO',
+  });
+  return {
+    ...state,
+    clubs: nextClubs,
+    schedule: nextSchedule,
+    tournamentHistory: nextHistory,
+    internationalBonuses: nextBonuses,
+    activeInternational: null,
+    currentPhase: 'PROMOTION',
+    currentWeek: 1,
+    phaseMaxTurns: 3,
+    totalTurns: (state.totalTurns ?? state.currentWeek) + 1,
+    commandsRemainingThisWeek: 2,
+    newsLog: logs,
+  };
+}
+
+/**
+ * Nations Festival（6連合対抗戦）開始：
+ * MSIシード無関係の基本Worlds枠（メジャー上位3 / マイナー上位1）に入った自チームなら出場、それ以外は2ターン休暇ラウンド
+ */
+function startNationsFestivalPhase(
+  state: GameState,
+  nextClubs: Record<string, Club>,
+  nextSchedule: ScheduledMatch[],
+  nextHistory: TournamentRecord[],
+  nextBonuses: NonNullable<GameState['internationalBonuses']>,
+  logs: GameState['newsLog']
+): GameState {
+  const pClub = nextClubs[state.playerClubId];
+  const regionIds = Object.keys(REGIONS) as RegionId[];
+
+  const sp3Final = nextSchedule
+    .filter(
+      (m) =>
+        (m.competitionName.includes('Split 3 プレイオフ決勝') ||
+          m.competitionName.includes('Split 3 プレイオフ グランドファイナル') ||
+          (m.competitionName.includes('Split 3 プレイオフ') && m.competitionName.includes('決勝'))) &&
+        !m.competitionName.includes('勝者側') &&
+        !m.competitionName.includes('敗者側') &&
+        m.isCompleted
+    )
+    .pop();
+
+  // 基本Worlds枠（メジャー上位3 / マイナー上位1）の計24チームを算出
+  const eligibleTeams: Club[] = [];
+  for (const rid of regionIds) {
+    const reg = REGIONS[rid];
+    const t1 = Object.values(nextClubs)
+      .filter((c) => c.regionId === rid && c.tier === 1)
+      .sort((a, b) => b.championshipPoints - a.championshipPoints);
+    const baseSlots = reg.category === 'MAJOR' ? 3 : 1;
+    let ordered = t1;
+    if (rid === pClub.regionId && pClub.tier === 1 && sp3Final?.winnerClubId && nextClubs[sp3Final.winnerClubId]) {
+      const sp3Champ = nextClubs[sp3Final.winnerClubId];
+      ordered = [sp3Champ, ...t1.filter((c) => c.id !== sp3Champ.id)];
+    }
+    ordered.slice(0, baseSlots).forEach((c) => eligibleTeams.push(c));
+  }
+
+  const playerEligible = eligibleTeams.some((c) => c.id === pClub.id);
+  if (playerEligible) {
+    // 6連合（UNION_1〜UNION_6）の代表6チームを選出（自チームがいる連合は自チームが代表）
+    const unionIds = ['UNION_1', 'UNION_2', 'UNION_3', 'UNION_4', 'UNION_5', 'UNION_6'] as const;
+    const unionReps: Club[] = [];
+    for (const uid of unionIds) {
+      const candidates = eligibleTeams.filter((c) => REGIONS[c.regionId].nationsUnionId === uid);
+      const rep =
+        candidates.find((c) => c.id === pClub.id) ??
+        candidates.sort((a, b) => b.championshipPoints - a.championshipPoints)[0];
+      if (rep) unionReps.push(rep);
+    }
+
+    const [grpA, grpB] = drawGroupsWithRegionAvoidance(unionReps, 2);
+    const myGrp = grpA.some((c) => c.id === pClub.id) ? grpA : grpB;
+    const opps = myGrp.filter((c) => c.id !== pClub.id);
+    opps.forEach((opp, idx) => {
+      nextSchedule.push(
+        makeMatch(idx + 1, `Nations Festival グループ第${idx + 1}戦 (Bo3)`, pClub.id, opp.id, 'Bo3', false)
+      );
+    });
+    if (opps.length === 2) {
+      nextSchedule.push(
+        makeMatch(1, 'Nations Festival グループAI戦 (Bo3)', opps[0].id, opps[1].id, 'Bo3', false)
+      );
+    }
+
+    const activeIntl: ActiveInternationalTournament = {
+      name: 'Nations Festival',
+      step: 1,
+      stepLabel: 'STEP 1: 6連合グループステージ (3×2組 Bo3総当たり → 各組1位が決勝へ)',
+      isHardFearless: false,
+      standings: [
+        ...grpA.map((c) => ({ clubId: c.id, group: 'Union Group A (Bo3)', wins: 0, losses: 0, status: 'PLAYING' as const })),
+        ...grpB.map((c) => ({ clubId: c.id, group: 'Union Group B (Bo3)', wins: 0, losses: 0, status: 'PLAYING' as const })),
+      ],
+    };
+    logs.unshift({
+      week: 1,
+      year: state.year,
+      message: `🌏 ${pClub.name} が地域代表として『Nations Festival』（6連合対抗戦）に出場します！`,
+      type: 'AWARD',
+    });
+    return {
+      ...state,
+      clubs: nextClubs,
+      schedule: nextSchedule,
+      tournamentHistory: nextHistory,
+      internationalBonuses: nextBonuses,
+      activeInternational: activeIntl,
+      currentPhase: 'NATIONS_FESTIVAL',
+      currentWeek: 1,
+      phaseMaxTurns: undefined,
+      totalTurns: (state.totalTurns ?? state.currentWeek) + 1,
+      commandsRemainingThisWeek: 1,
+      newsLog: logs,
+    };
+  }
+
+  // 不参加チームは2ターンの休暇ラウンド
+  logs.unshift({
+    week: 1,
+    year: state.year,
+    message: `🌴 Nations Festival 不参加のため、2ターンの休暇ラウンド（コマンド×2）に入ります。`,
+    type: 'INFO',
+  });
   return {
     ...state,
     clubs: nextClubs,
@@ -1199,7 +1332,7 @@ function startPromotionOrNationsPhase(
     activeInternational: null,
     currentPhase: 'NATIONS_FESTIVAL',
     currentWeek: 1,
-    phaseMaxTurns: 1,
+    phaseMaxTurns: 2,
     totalTurns: (state.totalTurns ?? state.currentWeek) + 1,
     commandsRemainingThisWeek: 2,
     newsLog: logs,
@@ -2691,6 +2824,18 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
   // 5. PROMOTION (シーズンファイナル & プロモーションシリーズ)
   // ==========================================================================
   if (state.currentPhase === 'PROMOTION') {
+    if (state.phaseMaxTurns === 3) {
+      if (state.currentWeek < 3) {
+        return {
+          ...state,
+          currentWeek: state.currentWeek + 1,
+          totalTurns: nextTotalTurns,
+          commandsRemainingThisWeek: 2,
+        };
+      }
+      return startNationsFestivalPhase(state, nextClubs, nextSchedule, nextHistory, nextBonuses, logs);
+    }
+
     const playerRem = nextSchedule.filter(
       (m) =>
         !m.isCompleted &&
@@ -2799,40 +2944,143 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       }
     }
 
-    return {
-      ...state,
-      clubs: nextClubs,
-      schedule: nextSchedule,
-      currentPhase: 'NATIONS_FESTIVAL',
-      currentWeek: 1,
-      phaseMaxTurns: 1,
-      totalTurns: nextTotalTurns,
-      commandsRemainingThisWeek: 2,
-      newsLog: logs,
-    };
+    return startNationsFestivalPhase(state, nextClubs, nextSchedule, nextHistory, nextBonuses, logs);
   }
 
   // ==========================================================================
-  // 6. NATIONS_FESTIVAL (1ターン -> WORLDS)
+  // 6. NATIONS_FESTIVAL (出場: 2×3組総当たり→決勝Bo5 / 不参加: 2ターン休暇 -> WORLDS)
   // ==========================================================================
   if (state.currentPhase === 'NATIONS_FESTIVAL') {
-    const regionIds = Object.keys(REGIONS) as RegionId[];
-    const clashScores: Record<string, number> = {};
-    for (const rid of regionIds) {
-      const t1 = Object.values(nextClubs)
-        .filter((c) => c.regionId === rid && c.tier === 1)
-        .sort((a, b) => b.clubPrestige - a.clubPrestige)
-        .slice(0, 3);
-      clashScores[rid] = t1.reduce((s, c) => s + c.clubPrestige, 0) + Math.random() * 40;
+    if (state.phaseMaxTurns === 2) {
+      if (state.currentWeek < 2) {
+        return {
+          ...state,
+          currentWeek: state.currentWeek + 1,
+          totalTurns: nextTotalTurns,
+          commandsRemainingThisWeek: 2,
+        };
+      }
+      const regionIds = Object.keys(REGIONS) as RegionId[];
+      const clashScores: Record<string, number> = {};
+      for (const rid of regionIds) {
+        const t1 = Object.values(nextClubs)
+          .filter((c) => c.regionId === rid && c.tier === 1)
+          .sort((a, b) => b.clubPrestige - a.clubPrestige)
+          .slice(0, 3);
+        clashScores[rid] = t1.reduce((s, c) => s + c.clubPrestige, 0) + Math.random() * 40;
+      }
+      const sortedRegions = [...regionIds].sort((a, b) => clashScores[b] - clashScores[a]);
+      const winnerRegion = REGIONS[sortedRegions[0]];
+      logs.unshift({
+        week: state.currentWeek,
+        year: state.year,
+        message: `🌏 6連合対抗戦『Nations Festival』閉幕！優勝地域: ${winnerRegion.name}！`,
+        type: 'AWARD',
+      });
+      return startWorldsPhase(state, nextClubs, nextSchedule, nextHistory, nextBonuses, logs);
     }
-    const sortedRegions = [...regionIds].sort((a, b) => clashScores[b] - clashScores[a]);
-    const winnerRegion = REGIONS[sortedRegions[0]];
-    logs.unshift({
-      week: 1,
-      year: state.year,
-      message: `🌏 5大地域対抗戦『Nations Festival』閉幕！優勝地域: ${winnerRegion.name}！`,
-      type: 'AWARD',
-    });
+
+    const playerRemaining = nextSchedule.filter(
+      (m) => !m.isCompleted && m.competitionName.includes('Nations Festival') && (m.homeClubId === pClub.id || m.awayClubId === pClub.id)
+    );
+    if (playerRemaining.length > 0) {
+      const nextW = Math.min(...playerRemaining.map((m) => m.week));
+      return {
+        ...state,
+        clubs: nextClubs,
+        schedule: nextSchedule,
+        currentWeek: Math.max(state.currentWeek + 1, nextW),
+        totalTurns: nextTotalTurns,
+        commandsRemainingThisWeek: 1,
+      };
+    }
+
+    if (nextActiveIntl?.name === 'Nations Festival' && nextActiveIntl.step === 1) {
+      nextSchedule = nextSchedule.map((m) =>
+        !m.isCompleted && m.competitionName.includes('Nations Festival')
+          ? simulateMatchInPlace(m, nextClubs, state, false)
+          : m
+      );
+      const grpDone = nextSchedule.filter((m) => m.competitionName.includes('Nations Festival グループ') && m.isCompleted);
+      const grpA = nextActiveIntl.standings.filter((s) => s.group.includes('Group A')).map((s) => nextClubs[s.clubId]).filter(Boolean);
+      const grpB = nextActiveIntl.standings.filter((s) => s.group.includes('Group B')).map((s) => nextClubs[s.clubId]).filter(Boolean);
+      const playerInA = grpA.some((c) => c.id === pClub.id);
+      const myGrp = playerInA ? grpA : grpB;
+      const otherGrp = playerInA ? grpB : grpA;
+
+      const myTable = myGrp.map((c) => {
+        const ms = grpDone.filter((m) => m.homeClubId === c.id || m.awayClubId === c.id);
+        let wins = 0;
+        let gameDiff = 0;
+        for (const m of ms) {
+          if (m.winnerClubId === c.id) wins += 1;
+          const myS = m.homeClubId === c.id ? m.homeScore ?? 0 : m.awayScore ?? 0;
+          const opS = m.homeClubId === c.id ? m.awayScore ?? 0 : m.homeScore ?? 0;
+          gameDiff += myS - opS;
+        }
+        return { club: c, wins, gameDiff };
+      }).sort((a, b) => b.wins - a.wins || b.gameDiff - a.gameDiff || b.club.clubPrestige - a.club.clubPrestige);
+
+      const otherRes = makeIntlStandings(otherGrp, playerInA ? 'Group B' : 'Group A', 2, 1, nextClubs, pClub.id);
+      const myWin = myTable[0]?.club ?? pClub;
+      const otherWin = nextClubs[otherRes[0]?.clubId ?? ''] ?? otherGrp[0] ?? pClub;
+
+      const nextW = state.currentWeek + 1;
+      const fin = makeMatch(nextW, 'Nations Festival 決勝 (Bo5)', myWin.id, otherWin.id, 'Bo5', false);
+      if (fin.homeClubId === pClub.id || fin.awayClubId === pClub.id) {
+        nextSchedule.push(fin);
+        logs.unshift({
+          week: nextW,
+          year: state.year,
+          message: `🏆 ${pClub.name} が『Nations Festival』グループ1位で決勝 (Bo5) へ進出！`,
+          type: 'AWARD',
+        });
+        return {
+          ...state,
+          clubs: nextClubs,
+          schedule: nextSchedule,
+          activeInternational: {
+            ...nextActiveIntl,
+            step: 2,
+            stepLabel: 'STEP 2: グランドファイナル (Bo5)',
+          },
+          currentWeek: nextW,
+          totalTurns: nextTotalTurns,
+          commandsRemainingThisWeek: 1,
+          newsLog: logs,
+        };
+      }
+      const doneFin = simulateMatchInPlace(fin, nextClubs, state, false);
+      const champName = nextClubs[doneFin.winnerClubId!]?.name ?? '';
+      logs.unshift({
+        week: state.currentWeek,
+        year: state.year,
+        message: `🌏 『Nations Festival』閉幕！優勝: ${champName}（${pClub.name} はグループ敗退）。`,
+        type: 'INFO',
+      });
+      return startWorldsPhase(state, nextClubs, nextSchedule, nextHistory, nextBonuses, logs);
+    }
+
+    if (nextActiveIntl?.name === 'Nations Festival' && nextActiveIntl.step === 2) {
+      const fin = nextSchedule.find((m) => m.competitionName.includes('Nations Festival 決勝'));
+      if (fin?.isCompleted && fin.winnerClubId) {
+        const won = fin.winnerClubId === pClub.id;
+        const prize = won ? 45000 : 25000;
+        nextClubs[pClub.id] = {
+          ...nextClubs[pClub.id],
+          funds: nextClubs[pClub.id].funds + prize,
+          fanPopularity: Math.min(999, nextClubs[pClub.id].fanPopularity + (won ? 60 : 30)),
+        };
+        logs.unshift({
+          week: state.currentWeek,
+          year: state.year,
+          message: `🌏 『Nations Festival』閉幕（優勝: ${nextClubs[fin.winnerClubId]?.name ?? ''}）！賞金 +${prize.toLocaleString()} Cr を獲得！`,
+          type: 'FINANCE',
+        });
+      }
+      return startWorldsPhase(state, nextClubs, nextSchedule, nextHistory, nextBonuses, logs);
+    }
+
     return startWorldsPhase(state, nextClubs, nextSchedule, nextHistory, nextBonuses, logs);
   }
 
