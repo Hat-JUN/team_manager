@@ -407,6 +407,44 @@ function settleSplitFinancesAndCP(
   }
 }
 
+function drawGroupsWithRegionAvoidance(teams: Club[], groupCount: number): Club[][] {
+  const sorted = [...teams].sort((a, b) => b.clubPrestige - a.clubPrestige);
+  const groups: Club[][] = Array.from({ length: groupCount }, () => []);
+
+  for (let p = 0; p < sorted.length; p += groupCount) {
+    const pot = sorted.slice(p, p + groupCount);
+    for (let i = pot.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pot[i], pot[j]] = [pot[j], pot[i]];
+    }
+
+    const potTargetSize = Math.floor(p / groupCount) + 1;
+    const assign = (idx: number, allowCollision: boolean): boolean => {
+      if (idx >= pot.length) return true;
+      const team = pot[idx];
+      const candidates = groups
+        .map((g, gi) => ({ g, gi }))
+        .filter(({ g }) => g.length < potTargetSize)
+        .filter(({ g }) => allowCollision || !g.some((c) => c.regionId === team.regionId));
+
+      candidates.sort((a, b) => a.g.length - b.g.length || Math.random() - 0.5);
+
+      for (const { g } of candidates) {
+        g.push(team);
+        if (assign(idx + 1, allowCollision)) return true;
+        g.pop();
+      }
+      return false;
+    };
+
+    if (!assign(0, false)) {
+      assign(0, true);
+    }
+  }
+
+  return groups;
+}
+
 function recordIntlHistory(
   nextHistory: TournamentRecord[],
   record: TournamentRecord
@@ -559,9 +597,7 @@ function startSpringClashPhase(
         msiExemptMinorRegions: Array.from(new Set([...nextBonuses.msiExemptMinorRegions, ...exemptMinors])).slice(0, 2),
       };
       const main8 = [...majorChamps, ...piQualified];
-      const half = Math.ceil(main8.length / 2);
-      const grpA = main8.slice(0, half);
-      const grpB = main8.slice(half);
+      const [grpA, grpB] = drawGroupsWithRegionAvoidance(main8, 2);
       const myGrp = grpA.some((c) => c.id === pClub.id) ? grpA : grpB;
       const gOpps = myGrp.filter((c) => c.id !== pClub.id).slice(0, 3);
       const activeIntl: ActiveInternationalTournament = {
@@ -1115,11 +1151,12 @@ function startWorldsPhase(
       const piRes = makeIntlStandings(playInPool, 'Play-In', 3, Math.max(1, 20 - mainDirectTeams.length), nextClubs, pClub.id);
       const piQ = piRes.filter((e) => e.status === 'QUALIFIED').map((e) => nextClubs[e.clubId]).filter(Boolean);
       const main20 = Array.from(new Set([...mainDirectTeams, ...piQ])).slice(0, 20);
+      const [wGrpA, wGrpB, wGrpC, wGrpD] = drawGroupsWithRegionAvoidance(main20, 4);
       const groups: [string, Club[]][] = [
-        ['Group A (5チームBo3)', main20.slice(0, 5)],
-        ['Group B (5チームBo3)', main20.slice(5, 10)],
-        ['Group C (5チームBo3)', main20.slice(10, 15)],
-        ['Group D (5チームBo3)', main20.slice(15, 20)],
+        ['Group A (5チームBo3)', wGrpA],
+        ['Group B (5チームBo3)', wGrpB],
+        ['Group C (5チームBo3)', wGrpC],
+        ['Group D (5チームBo3)', wGrpD],
       ];
       const myGroup = groups.find(([, list]) => list.some((c) => c.id === pClub.id))?.[1] ?? main20.slice(0, 5);
       const opps = myGroup.filter((c) => c.id !== pClub.id).slice(0, 4);
@@ -1630,9 +1667,7 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
           msiExemptMinorRegions: Array.from(new Set([...nextBonuses.msiExemptMinorRegions, ...exemptMinors])).slice(0, 2),
         };
         const main8 = Array.from(new Set([...majorDirect, ...piQualified, pClub]));
-        const half = Math.ceil(main8.length / 2);
-        const grpA = main8.slice(0, half);
-        const grpB = main8.slice(half);
+        const [grpA, grpB] = drawGroupsWithRegionAvoidance(main8, 2);
         const myGrp = grpA.some((c) => c.id === pClub.id) ? grpA : grpB;
         const gOpps = myGrp.filter((c) => c.id !== pClub.id).slice(0, 3);
         const nextW = state.currentWeek + 1;
@@ -2403,11 +2438,12 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         const piRes = makeIntlStandings(piClubs, 'Play-In', 3, 4, nextClubs, pClub.id, Math.max(2, wins), Math.max(0, piDone.length - wins));
         const piQ = piRes.filter((e) => e.status === 'QUALIFIED').map((e) => nextClubs[e.clubId]).filter(Boolean);
         const main20 = Array.from(new Set([...directClubs, ...piQ, pClub])).slice(0, 20);
+        const [wGrpA, wGrpB, wGrpC, wGrpD] = drawGroupsWithRegionAvoidance(main20, 4);
         const groups: [string, Club[]][] = [
-          ['Group A (5チームBo3)', main20.slice(0, 5)],
-          ['Group B (5チームBo3)', main20.slice(5, 10)],
-          ['Group C (5チームBo3)', main20.slice(10, 15)],
-          ['Group D (5チームBo3)', main20.slice(15, 20)],
+          ['Group A (5チームBo3)', wGrpA],
+          ['Group B (5チームBo3)', wGrpB],
+          ['Group C (5チームBo3)', wGrpC],
+          ['Group D (5チームBo3)', wGrpD],
         ];
         const myGroup = groups.find(([, list]) => list.some((c) => c.id === pClub.id))?.[1] ?? main20.slice(0, 5);
         const nextW = state.currentWeek + 1;
