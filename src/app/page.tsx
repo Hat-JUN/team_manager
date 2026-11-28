@@ -96,13 +96,18 @@ export default function Home() {
   } | null>(null);
 
   useEffect(() => {
-    const saved = loadGameFromLocalStorage();
-    if (saved) {
-      setGameState(saved);
-      const club = saved.clubs[saved.playerClubId];
-      if (club) setSelectedGrindPlayerId(club.starterIds.MID);
+    try {
+      const saved = loadGameFromLocalStorage();
+      if (saved) {
+        setGameState(saved);
+        const club = saved.clubs?.[saved.playerClubId];
+        if (club?.starterIds?.MID) setSelectedGrindPlayerId(club.starterIds.MID);
+      }
+    } catch (e) {
+      console.error("Failed to load saved game:", e);
+    } finally {
+      setLoaded(true);
     }
-    setLoaded(true);
   }, []);
 
   const updateAndSave = (next: GameState, msg?: string) => {
