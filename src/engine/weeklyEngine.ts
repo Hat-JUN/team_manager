@@ -1,6 +1,7 @@
 import { getChampionsForRole } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
 import { rollTurnEvent } from '@/engine/eventEngine';
+import { clampFanPopularity, getFanRankInfo } from '@/engine/fanSystem';
 import { simulateSeries } from '@/engine/matchEngine';
 import { advancePhaseOrSubstep, isMatchInPhase } from '@/engine/tournamentEngine';
 import {
@@ -443,7 +444,7 @@ export function executeWeekdayCommand(
       nextPlayers[id].traits.blueTraits.includes('配信スター')
     );
     const popGain = Math.round((8 + (hasStreamStar ? 4 : 0)) * mediaMult * regionScale);
-    nextClub.fanPopularity = Math.min(999, nextClub.fanPopularity + popGain);
+    nextClub.fanPopularity = clampFanPopularity(nextClub, nextClub.fanPopularity + popGain);
     let prUpdated = false;
     nextClub.sponsors = nextClub.sponsors.map((sp) => {
       if (!prUpdated && sp.type === 'PR_COOP' && !sp.isResolved) {
@@ -909,7 +910,8 @@ export function advanceWeek(state: GameState): GameState {
         loserClub.splitLosses += 1;
         loserClub.splitGameDiff -= Math.abs(res.homeScore - res.awayScore);
       }
-      winnerClub.fanPopularity = Math.min(999, winnerClub.fanPopularity + 4);
+      winnerClub.fanPopularity = clampFanPopularity(winnerClub, winnerClub.fanPopularity + 4);
+      loserClub.fanPopularity = clampFanPopularity(loserClub, loserClub.fanPopularity - 3);
 
       nextClubs[winnerClub.id] = winnerClub;
       nextClubs[loserClub.id] = loserClub;
@@ -1247,8 +1249,9 @@ export function poachPlayerFromClub(
     };
   }
 
-  // 移籍意欲判定: シーズン中は年俸1.30倍以上、オフは1.15倍以上が必要
-  const minSalaryMult = isOffseason ? 1.15 : 1.3;
+  // 移籍意欲判定: シーズン中は年俸1.30倍以上、オフは1.15倍以上が必要（ファン人気が高いほど緩和）
+  const fanRank = getFanRankInfo(myClub.fanPopularity);
+  const minSalaryMult = Number(((isOffseason ? 1.15 : 1.3) * fanRank.poachMultFactor).toFixed(2));
   const salaryAttractive = offerSalary >= target.salaryPerYear * minSalaryMult;
   const tierAttractive = myClub.tier < sellerClub.tier;
   if (!salaryAttractive && !tierAttractive && myClub.clubPrestige < sellerClub.clubPrestige - 10) {

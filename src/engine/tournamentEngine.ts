@@ -1,6 +1,7 @@
 import { generatePatchMeta } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
 import { simulateSeries } from '@/engine/matchEngine';
+import { clampFanPopularity } from '@/engine/fanSystem';
 import { advanceTier1Playoff } from '@/engine/playoffEngine';
 import { calcOverall, createAcademyRosterForClub, generatePlayer, generateSplitMatchesForLeague } from '@/engine/worldGenerator';
 import {
@@ -364,7 +365,7 @@ function settleSplitFinancesAndCP(
   );
   const mediaMult = 1 + (pClub.facilities.MEDIA_STUDIO - 1) * (1.0 / 7);
   const fanIncome = Math.round(
-    (Math.sqrt(pClub.fanPopularity) * 550 + pClub.fanPopularity * 25 + goldTraitCount * 350) * mediaMult
+    (Math.sqrt(pClub.fanPopularity) * 420 + pClub.fanPopularity * 14 + goldTraitCount * 300) * mediaMult
   );
 
   const netSplit = leagueDist + fanIncome - splitSalary - facilityUpkeep - luxuryTax;
@@ -3736,6 +3737,8 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         splitWins: 0,
         splitLosses: 0,
         splitGameDiff: 0,
+        // 年度末のファン熱自然減衰（-10% & Tier別上限適用）
+        fanPopularity: clampFanPopularity(nextClubs[cid], nextClubs[cid].fanPopularity * 0.9),
       };
     }
 

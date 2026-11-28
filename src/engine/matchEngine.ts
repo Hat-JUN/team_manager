@@ -1,4 +1,5 @@
 import { CHAMPION_MAP } from '@/data/champions';
+import { getFanRankInfo } from '@/engine/fanSystem';
 import {
   DraftEvaluation,
   evaluateDraftModifiers,
@@ -346,6 +347,9 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
         teamBuff += Math.round(mastery / 20); // 練度100で最大+5
       }
       teamBuff += clubObj.nextMatchScrimBuff ?? 0;
+      if (isPlayoffOrInternational) {
+        teamBuff += getFanRankInfo(clubObj.fanPopularity).cheerBonus;
+      }
     }
     if ((isBlue && blueHasBaron) || (!isBlue && redHasBaron)) {
       teamBuff += 30;

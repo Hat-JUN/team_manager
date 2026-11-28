@@ -12,6 +12,7 @@ import StandingsPanel from '@/components/StandingsPanel';
 import { CHAMPION_MAP } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
 import { resolveGameEvent } from '@/engine/eventEngine';
+import { clampFanPopularity, getFanPopularityCap, getFanRankInfo } from '@/engine/fanSystem';
 import { SeriesSimulationResult, simulateSeries } from '@/engine/matchEngine';
 import { isMatchInPhase } from '@/engine/tournamentEngine';
 import {
@@ -338,8 +339,12 @@ export default function Home() {
       splitGameDiff: isRegularSeason
         ? nextClubs[winnerClubId].splitGameDiff + Math.abs(homeScore - awayScore)
         : nextClubs[winnerClubId].splitGameDiff,
-      fanPopularity: Math.min(999, nextClubs[winnerClubId].fanPopularity + 6),
+      fanPopularity: clampFanPopularity(
+        nextClubs[winnerClubId],
+        nextClubs[winnerClubId].fanPopularity + 6
+      ),
     };
+    const fanLoss = isRegularSeason ? 4 : 8;
     nextClubs[loserId] = {
       ...nextClubs[loserId],
       splitLosses: isRegularSeason
@@ -348,6 +353,10 @@ export default function Home() {
       splitGameDiff: isRegularSeason
         ? nextClubs[loserId].splitGameDiff - Math.abs(homeScore - awayScore)
         : nextClubs[loserId].splitGameDiff,
+      fanPopularity: clampFanPopularity(
+        nextClubs[loserId],
+        nextClubs[loserId].fanPopularity - fanLoss
+      ),
     };
 
     let nextActiveIntl = gameState.activeInternational ?? null;
@@ -556,12 +565,26 @@ export default function Home() {
                 {playerClub.funds.toLocaleString()} Cr
               </p>
             </div>
-            <div className="text-right">
-              <p className="text-[11px] text-slate-400">ファン人気</p>
-              <p className="text-base font-mono font-bold text-emerald-300">
-                {playerClub.fanPopularity} / 999
-              </p>
-            </div>
+            {(() => {
+              const fanCap = getFanPopularityCap(playerClub.tier);
+              const fanRank = getFanRankInfo(playerClub.fanPopularity);
+              return (
+                <div
+                  className="text-right"
+                  title={`ファンランク: ${fanRank.label} / PO・国際戦声援バフ +${fanRank.cheerBonus} / 引き抜き必要年俸倍率 ×${fanRank.poachMultFactor}`}
+                >
+                  <p className="text-[11px] text-slate-400 flex items-center justify-end gap-1">
+                    ファン人気
+                    <span className={`px-1.5 py-0.2 rounded border text-[9px] font-bold ${fanRank.cls}`}>
+                      {fanRank.label}
+                    </span>
+                  </p>
+                  <p className="text-base font-mono font-bold text-emerald-300">
+                    {playerClub.fanPopularity} / {fanCap}
+                  </p>
+                </div>
+              );
+            })()}
             <div className="text-right">
               <p className="text-[11px] text-slate-400">平日コマンド残</p>
               <p className="text-base font-mono font-bold text-sky-300">
