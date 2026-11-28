@@ -1097,6 +1097,7 @@ export function advanceWeek(state: GameState): GameState {
       maxOvr: 770,
       ageMin: 16,
       ageMax: 19,
+      potential: Math.random() < 0.25 ? 'S' : Math.random() < 0.5 ? 'A' : 'B',
       isScouted: false,
     });
     updatedPlayers[p.id] = p;
