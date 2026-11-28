@@ -1865,14 +1865,12 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
 
       if (latestP) {
         const oppId = latestP.homeClubId === pClub.id ? latestP.awayClubId : latestP.homeClubId;
-        const pWon = latestP.winnerClubId === pClub.id;
+        const pWins = pDone.filter((m) => m.winnerClubId === pClub.id).length;
+        const pLosses = pDone.length - pWins;
         for (const e of updatedStandings) {
           if (e.clubId === pClub.id) {
-            if (pWon) e.wins += 1;
-            else e.losses += 1;
-          } else if (e.clubId === oppId && e.status === 'PLAYING') {
-            if (pWon) e.losses += 1;
-            else e.wins += 1;
+            e.wins = pWins;
+            e.losses = pLosses;
           }
         }
         // 他の進行中スイスチームを2人ずつ対戦させて1節進める
