@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { CHAMPION_MAP, getChampionsForRole } from '@/data/champions';
+import { TRAIT_BY_NAME } from '@/data/traits';
 import { getPotentialCap, getStatCap } from '@/engine/weeklyEngine';
 import { Club, Player, Role, StaffMember } from '@/types/game';
 
@@ -83,7 +84,7 @@ export default function RosterPanel({
   const renderPlayerCard = (p: Player, label: string, isStarter: boolean) => {
     const rankBadge = getOvrRankBadge(p.overall);
     const isGrindTarget = selectedGrindPlayerId === p.id;
-    const masteryList = Object.values(p.masteries);
+    const masteryList = Object.values(p.masteries).filter((m) => m.rank !== 'NONE');
 
     return (
       <div
@@ -155,21 +156,46 @@ export default function RosterPanel({
 
           {/* 特殊能力 */}
           <div className="flex flex-wrap gap-1">
-            {p.traits.goldTraits.map((t) => (
-              <span key={t} className="px-1 py-0.5 text-[9px] rounded bg-amber-500/20 text-amber-300 border border-amber-400/50 font-semibold">
-                👑{t}
-              </span>
-            ))}
-            {p.traits.blueTraits.map((t) => (
-              <span key={t} className="px-1 py-0.5 text-[9px] rounded bg-sky-500/15 text-sky-300 border border-sky-500/40">
-                🔷{t}
-              </span>
-            ))}
-            {p.traits.redTraits.map((t) => (
-              <span key={t} className="px-1 py-0.5 text-[9px] rounded bg-rose-500/15 text-rose-300 border border-rose-500/40">
-                🟥{t}
-              </span>
-            ))}
+            {[
+              ...p.traits.goldTraits.map((t) => ({
+                name: t,
+                icon: '👑',
+                cls: 'bg-amber-500/20 text-amber-300 border-amber-400/50 font-semibold',
+              })),
+              ...p.traits.blueTraits.map((t) => ({
+                name: t,
+                icon: '🔷',
+                cls: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
+              })),
+              ...p.traits.redTraits.map((t) => ({
+                name: t,
+                icon: '🟥',
+                cls: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
+              })),
+            ].map(({ name, icon, cls }) => {
+              const def = TRAIT_BY_NAME[name];
+              const tooltipText = def ? `【${def.timing}】${def.description}` : name;
+              return (
+                <span
+                  key={name}
+                  title={tooltipText}
+                  className={`group relative px-1 py-0.5 text-[9px] rounded border cursor-help ${cls}`}
+                >
+                  {icon}{name}
+                  {def && (
+                    <span className="hidden group-hover:block absolute left-0 bottom-full mb-1.5 z-30 w-56 p-2 rounded-lg bg-slate-950 border border-slate-700 shadow-xl text-[10px] text-slate-200 font-normal leading-relaxed pointer-events-none whitespace-normal text-left">
+                      <span className="block font-bold text-white mb-0.5">
+                        {icon} {def.name}
+                      </span>
+                      <span className="block text-amber-300 text-[9px] mb-0.5">
+                        発動: {def.timing}
+                      </span>
+                      <span className="block text-slate-300">{def.description}</span>
+                    </span>
+                  )}
+                </span>
+              );
+            })}
           </div>
 
           {/* チャンピオン熟練度 */}
