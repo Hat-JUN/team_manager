@@ -1104,10 +1104,21 @@ export function advanceWeek(state: GameState): GameState {
   }
 
   const nextStaff = { ...state.staff };
-  const nextAvailStaff = [...state.availableStaffIds];
+  const roles: StaffRole[] = ['ASSISTANT_COACH', 'POSITION_COACH', 'DATA_ANALYST', 'TRAINER', 'PR_INTERPRETER'];
+  let nextAvailStaff = [...state.availableStaffIds];
+  if (nextTurnNum % 4 === 0) {
+    // 4ターンごとに雇用候補を全員入れ替え（不要な未雇用データを掃除）
+    const hiredSet = new Set(Object.values(transitioned.clubs).flatMap((c) => c.staffIds));
+    for (const oldId of nextAvailStaff) {
+      if (!hiredSet.has(oldId)) delete nextStaff[oldId];
+    }
+    nextAvailStaff = [];
+  }
   while (nextAvailStaff.length < 5) {
-    const roles: StaffRole[] = ['ASSISTANT_COACH', 'POSITION_COACH', 'DATA_ANALYST', 'TRAINER', 'PR_INTERPRETER'];
-    const s = generateStaffCandidate(roles[nextAvailStaff.length % roles.length], Math.floor(Math.random() * 3) + 1);
+    const existingRoles = new Set(nextAvailStaff.map((id) => nextStaff[id]?.role));
+    const missingRole = roles.find((r) => !existingRoles.has(r));
+    const role = missingRole ?? roles[Math.floor(Math.random() * roles.length)];
+    const s = generateStaffCandidate(role, Math.floor(Math.random() * 3) + 1);
     nextStaff[s.id] = s;
     nextAvailStaff.push(s.id);
   }
