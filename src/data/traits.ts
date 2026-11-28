@@ -152,6 +152,43 @@ export const RED_TRAITS: TraitDefinition[] = [
   { id: 'red_troublemaker', name: '炎上体質', category: 'RED', timing: '週次進行時', description: '稀にSNS炎上イベントを起こし、クラブのファン人気度が -15〜-30 急落する。' },
 ];
 
+export const LEGACY_PRESET_TRAITS: TraitDefinition[] = [
+  { id: 'pre_iron_vision', name: '鉄壁の視界', category: 'GOLD', timing: '常時', description: '視界確保・ディープワード管理に優れ、奇襲被弾を抑えるスター選手固有特性。' },
+  { id: 'pre_skill_save', name: 'スキル温存◎', category: 'BLUE', timing: '集団戦', description: '重要スキルを的確なタイミングまで温存し、集団戦の勝率を高める。' },
+  { id: 'pre_destroyer_aura', name: '破壊神の覇気', category: 'GOLD', timing: 'レーン〜集団戦', description: '圧倒的なメカニクスと圧力で対面をねじ伏せるスター選手固有特性。' },
+  { id: 'pre_1v1_demon', name: '1v1の鬼', category: 'BLUE', timing: 'Turn 1〜2', description: '1対1のダメージトレード・ソロキル能力に長ける。' },
+  { id: 'pre_tower_king', name: 'タワー破壊王', category: 'BLUE', timing: '中盤以降', description: 'サイドプッシュやシージ時のタワー破壊効率が高い。' },
+  { id: 'pre_god_reaction', name: '神速の反応', category: 'GOLD', timing: '常時', description: '極限の反応速度で相手の仕掛けを回避・カウンターするスター選手固有特性。' },
+  { id: 'pre_roam_artisan', name: 'ローム職人', category: 'BLUE', timing: 'Turn 1〜2', description: '他レーンへの介入・合流判断が速い。' },
+  { id: 'pre_jg_synergy', name: 'Jg連携◎', category: 'BLUE', timing: '序盤〜中盤', description: 'ジャングラーとの合わせ・オブジェクト連動が得意。' },
+  { id: 'pre_barrage_dancer', name: '弾幕の舞踏家', category: 'GOLD', timing: '終盤集団戦', description: '集団戦で完璧なポジショニングから継続火力を叩き込むスター選手固有特性。' },
+  { id: 'pre_pentakill', name: 'ペンタキル製造機', category: 'BLUE', timing: '終盤集団戦', description: 'キル回収からのスノーボール・連続キル性能が高い。' },
+  { id: 'pre_kiting', name: 'カイティング◎', category: 'BLUE', timing: '集団戦', description: '引き撃ち精度が高く、ファイターの突撃を捌きやすい。' },
+  { id: 'pre_overconfident', name: '強気すぎ（限界突破狙い）', category: 'RED', timing: '全ターン', description: '限界ギリギリの攻めを狙いすぎてキャッチされるリスクがある。' },
+  { id: 'pre_tf_commander', name: '集団戦の指揮官', category: 'GOLD', timing: '中盤〜終盤', description: 'チーム全体の集団戦フォーカスと連携を統率するスター選手固有特性。' },
+  { id: 'pre_35min_magic', name: '35分以降の魔術', category: 'BLUE', timing: 'Turn 6以降', description: '超終盤のレイトゲームで驚異的な勝負強さを発揮する。' },
+  { id: 'pre_vision_ruler', name: '視界の支配者', category: 'GOLD', timing: '常時', description: 'マップ全体の視界主導権を掌握し、オブジェクト戦を有利に導く。' },
+  { id: 'pre_early_destroyer', name: '序盤の破壊神', category: 'GOLD', timing: 'Turn 1〜2', description: '序盤から圧倒的なテンポで試合を破壊するスター選手固有特性。' },
+  { id: 'pre_2v2_best', name: '2v2最強', category: 'BLUE', timing: 'Turn 1〜2', description: 'ボットレーンやミッドジャングル2v2の小規模戦に極めて強い。' },
+  { id: 'pre_snowball', name: 'スノーボール◎', category: 'BLUE', timing: '有利時', description: '序盤にリードを奪った際、一気に試合を畳む展開力が高い。' },
+  { id: 'pre_35min_falloff', name: '35分以降失速', category: 'RED', timing: 'Turn 6以降', description: '試合が長引くほど集中力や影響力が落ちやすい。' },
+  { id: 'pre_fearless_child', name: 'フィアレスの申し子', category: 'GOLD', timing: 'Game 3以降', description: 'ハードフィアレスでチャンプが封印されても自在に適応する。' },
+  { id: 'pre_wide_pool', name: '広大なプール（全フレックス対応）', category: 'BLUE', timing: 'ドラフト時', description: '幅広いチャンピオンを扱い、ドラフトの柔軟性を高める。' },
+  { id: 'pre_cheese_artisan', name: '奇策職人', category: 'BLUE', timing: 'ドラフト/序盤', description: '意表を突くピックや序盤の奇襲で相手のプランを崩す。' },
+  { id: 'pre_weak_1v1', name: '1v1の爆発力不足', category: 'RED', timing: 'Turn 1', description: '対面との純粋な1v1レーン戦で押し負けやすい。' },
+  { id: 'pre_potential', name: 'ポテンシャル◎', category: 'BLUE', timing: '育成時', description: '高い伸びしろを秘めた有望株。' },
+  { id: 'pre_smite_artisan', name: 'スマイト職人', category: 'BLUE', timing: 'オブジェクト戦', description: 'ドラゴン・バロン争奪戦のラストヒット精度が高い。' },
+  { id: 'pre_giant_killing', name: 'ジャイアントキリング', category: 'BLUE', timing: '格上戦', description: '格上チーム相手に恐れず勝負を決めに行く大物食い気質。' },
+  { id: 'pre_weak_fearless', name: 'フィアレス苦手', category: 'RED', timing: 'Game 3以降', description: '得意チャンプが封印される長期戦（ハードフィアレス）を苦手とする。' },
+  { id: 'pre_unyielding_igl', name: '不屈の司令塔', category: 'GOLD', timing: '常時/劣勢時', description: 'どんな劣勢でも冷静なマクロ判断でチームを支える司令塔特性。' },
+  { id: 'pre_veteran_wit', name: 'ベテランの知略', category: 'BLUE', timing: '中盤〜終盤', description: '豊富な経験に基づくマクロ・立ち回りの巧みさ。' },
+  { id: 'pre_passive_lane', name: '序盤のレーン受け身', category: 'RED', timing: 'Turn 1', description: '序盤のレーン主導権を相手に渡しやすく、押し込まれがち。' },
+  { id: 'pre_cunning_tactician', name: '老獪なる軍師', category: 'GOLD', timing: '中盤〜終盤', description: '試合全体を読み切る老獪なマクロ・駆け引きを持つスター特性。' },
+  { id: 'pre_baron_bait', name: 'バロンベイト職人', category: 'BLUE', timing: 'Turn 5以降', description: 'バロン周辺の駆け引き・ベイトから有利な集団戦を作る。' },
+  { id: 'pre_vision_control', name: '視界掌握◎', category: 'BLUE', timing: '常時', description: 'オブジェクト前の視界確保とデワードに優れる。' },
+  { id: 'pre_physical_decline', name: 'フィジカル衰え', category: 'RED', timing: '終盤/長期戦', description: '年齢等による反応速度の低下で、長期戦の操作精度が落ちやすい。' },
+];
+
 export const ALL_TRAITS: TraitDefinition[] = [
   ...GOLD_TRAITS,
   ...BLUE_TRAITS,
@@ -159,7 +196,7 @@ export const ALL_TRAITS: TraitDefinition[] = [
 ];
 
 export const TRAIT_BY_NAME: Record<string, TraitDefinition> = Object.fromEntries(
-  ALL_TRAITS.map((t) => [t.name, t])
+  [...ALL_TRAITS, ...LEGACY_PRESET_TRAITS].map((t) => [t.name, t])
 );
 
 export const BLUE_TRAIT_NAMES = BLUE_TRAITS.map((t) => t.name);

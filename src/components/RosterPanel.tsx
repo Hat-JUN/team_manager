@@ -174,7 +174,7 @@ export default function RosterPanel({
               })),
             ].map(({ name, icon, cls }) => {
               const def = TRAIT_BY_NAME[name];
-              const tooltipText = def ? `【${def.timing}】${def.description}` : name;
+              const tooltipText = def ? `【${def.timing}】${def.description}` : `${name}（固有プレイスタイル特性）`;
               return (
                 <span
                   key={name}
@@ -182,17 +182,17 @@ export default function RosterPanel({
                   className={`group relative px-1 py-0.5 text-[9px] rounded border cursor-help ${cls}`}
                 >
                   {icon}{name}
-                  {def && (
-                    <span className="hidden group-hover:block absolute left-0 bottom-full mb-1.5 z-30 w-56 p-2 rounded-lg bg-slate-950 border border-slate-700 shadow-xl text-[10px] text-slate-200 font-normal leading-relaxed pointer-events-none whitespace-normal text-left">
-                      <span className="block font-bold text-white mb-0.5">
-                        {icon} {def.name}
-                      </span>
-                      <span className="block text-amber-300 text-[9px] mb-0.5">
-                        発動: {def.timing}
-                      </span>
-                      <span className="block text-slate-300">{def.description}</span>
+                  <span className="hidden group-hover:block absolute left-0 bottom-full mb-1.5 z-30 w-56 p-2 rounded-lg bg-slate-950 border border-slate-700 shadow-xl text-[10px] text-slate-200 font-normal leading-relaxed pointer-events-none whitespace-normal text-left">
+                    <span className="block font-bold text-white mb-0.5">
+                      {icon} {def?.name ?? name}
                     </span>
-                  )}
+                    <span className="block text-amber-300 text-[9px] mb-0.5">
+                      発動: {def?.timing ?? '常時'}
+                    </span>
+                    <span className="block text-slate-300">
+                      {def?.description ?? '選手のプレイスタイルを表す固有特性。'}
+                    </span>
+                  </span>
                 </span>
               );
             })}
