@@ -223,9 +223,11 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
         }
       }
 
-      // コンディション & 疲労 & 外国人枠ペナルティ & サブロール起用ペナルティ
+      // コンディション & 段階的疲労ペナルティ & 外国人枠ペナルティ & サブロール起用ペナルティ
       modifierSum += getConditionModifier(p.condition);
-      if (p.fatigue > 60) modifierSum -= 12;
+      if (p.fatigue >= 75) modifierSum -= 24;
+      else if (p.fatigue >= 60) modifierSum -= 14;
+      else if (p.fatigue >= 40) modifierSum -= 5;
       if (p.importPenaltyWeeks > 0) modifierSum -= 10;
       if (p.primaryRole !== role && !hasTrait(p, '多芸多才')) {
         modifierSum -= 15;

@@ -180,11 +180,11 @@ export function scoreChampionForAI(
 
   // 3. 敵ピックへの1v1カウンター & 5すくみ相性
   for (const enemy of enemyPicks) {
-    if (champ.advantageAgainstId === enemy.id) score += 26;
-    if (champ.disadvantageAgainstId === enemy.id) score -= 24;
+    if (champ.advantageAgainstId === enemy.id) score += 30;
+    if (champ.disadvantageAgainstId === enemy.id) score -= 28;
     if (enemy.roles.includes(role)) {
       const cmp = compareArchetypeMatchup(champ.archetype, enemy.archetype);
-      score += cmp * 10;
+      score += cmp * 14;
     }
   }
 
@@ -193,8 +193,8 @@ export function scoreChampionForAI(
     score += 6;
   }
 
-  // 微小なランダム性で多様性を確保
-  score += Math.random() * 8;
+  // 微小なランダム性で多様性を確保（高精度化）
+  score += Math.random() * 4;
   return score;
 }
 
@@ -267,12 +267,16 @@ export function runAutoDraft(params: {
     const targets: { id: string; priority: number }[] = [];
     for (const role of ROLES) {
       const p = targetRoster[role];
+      const strongCount = Object.values(p.masteries).filter(
+        (m) => m.rank === 'GOD' || m.rank === 'DOUBLE_O'
+      ).length;
+      const pinchBonus = strongCount <= 2 ? 30 : 0;
       for (const [cid, entry] of Object.entries(p.masteries)) {
         if (unavailable.has(cid)) continue;
         let prio =
-          entry.rank === 'GOD' ? 100 : entry.rank === 'DOUBLE_O' ? 55 : entry.rank === 'SINGLE_O' ? 20 : 0;
+          entry.rank === 'GOD' ? 100 + pinchBonus : entry.rank === 'DOUBLE_O' ? 55 + pinchBonus : entry.rank === 'SINGLE_O' ? 20 : 0;
         if (currentPatch?.buffedChampionIds.includes(cid)) prio += 35;
-        if (prio > 0) targets.push({ id: cid, priority: prio + Math.random() * 10 });
+        if (prio > 0) targets.push({ id: cid, priority: prio + Math.random() * 8 });
       }
     }
     if (currentPatch?.tiers) {

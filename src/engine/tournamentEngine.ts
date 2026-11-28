@@ -339,6 +339,16 @@ function settleSplitFinancesAndCP(
     0
   );
   const splitSalary = Math.round((annualPlayerSalary + annualStaffSalary) / 3);
+  const totalFacLv = Object.values(pClub.facilities).reduce((s, v) => s + v, 0);
+  const facilityUpkeep = totalFacLv * (pClub.tier === 1 ? 600 : pClub.tier === 2 ? 320 : 160);
+  const isMajorReg = REGIONS[pClub.regionId].category === 'MAJOR';
+  const salaryCap =
+    pClub.tier === 1 ? (isMajorReg ? 180000 : 120000) : pClub.tier === 2 ? 65000 : 35000;
+  const luxuryTax =
+    annualPlayerSalary > salaryCap
+      ? Math.round(((annualPlayerSalary - salaryCap) * 0.5) / 3)
+      : 0;
+
   const leagueDist = pClub.tier === 1 ? 15000 : pClub.tier === 2 ? 7500 : 4500;
   const goldTraitCount = rosterIds.reduce(
     (sum, id) => sum + (state.players[id]?.traits.goldTraits.length ?? 0),
@@ -349,14 +359,14 @@ function settleSplitFinancesAndCP(
     (Math.sqrt(pClub.fanPopularity) * 550 + pClub.fanPopularity * 25 + goldTraitCount * 350) * mediaMult
   );
 
-  const netSplit = leagueDist + fanIncome - splitSalary;
+  const netSplit = leagueDist + fanIncome - splitSalary - facilityUpkeep - luxuryTax;
   pClub.funds += netSplit;
   nextClubs[pClub.id] = pClub;
 
   logs.unshift({
     week: state.currentWeek,
     year: state.year,
-    message: `💰 Split ${splitNum} 財務精算: 分配金 +${leagueDist.toLocaleString()} / ファン収益 +${fanIncome.toLocaleString()} / 年俸(1/3) -${splitSalary.toLocaleString()} → 収支 ${netSplit >= 0 ? '+' : ''}${netSplit.toLocaleString()} Cr`,
+    message: `💰 Split ${splitNum} 財務精算: 収入 +${(leagueDist + fanIncome).toLocaleString()} / 年俸 -${splitSalary.toLocaleString()} / 維持費 -${facilityUpkeep.toLocaleString()}${luxuryTax > 0 ? ` / 豪華税 -${luxuryTax.toLocaleString()}` : ''} → 収支 ${netSplit >= 0 ? '+' : ''}${netSplit.toLocaleString()} Cr`,
     type: 'FINANCE',
   });
 
@@ -3462,13 +3472,26 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         p.stats = nextStats;
         p.overall = calcOverall(nextStats);
       }
-      if (p.age >= 27) {
+      if (p.age >= 26) {
+        const drop = p.age >= 29 ? 6 : 3;
         p.stats = {
           ...p.stats,
-          LAN: Math.max(400, p.stats.LAN - 5),
-          MEC: Math.max(400, p.stats.MEC - 5),
+          LAN: Math.max(400, p.stats.LAN - drop),
+          MEC: Math.max(400, p.stats.MEC - (drop + 1)),
+          MOV: Math.max(400, p.stats.MOV - Math.max(2, drop - 1)),
         };
         p.overall = calcOverall(p.stats);
+      }
+      // 神域が3体以上ある場合、メタ変化により一部が◎へ風化することがある
+      const godEntries = Object.entries(p.masteries).filter(([, m]) => m.rank === 'GOD');
+      if (godEntries.length > 2) {
+        const nextM = { ...p.masteries };
+        for (const [cid, entry] of godEntries.slice(2)) {
+          if (Math.random() < 0.25) {
+            nextM[cid] = { ...entry, rank: 'DOUBLE_O', progress: 60 };
+          }
+        }
+        p.masteries = nextM;
       }
       if (p.age >= 26 && Math.random() < (p.age >= 30 ? 0.45 : 0.15)) {
         p.retiringThisYear = true;
@@ -3560,7 +3583,84 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
           }
         }
       }
+
+      // Tier1 AI強豪はオフシーズンに弱点ロールを大型補強する
+      if (c.tier === 1 && Math.random() < 0.6) {
+        const isMajorT1 = REGIONS[c.regionId].category === 'MAJOR';
+        let weakestRole: Role | null = null;
+        let weakestOvr = 9999;
+        for (const r of ROLES) {
+          const sp = nextPlayers[nextClubs[cid].starterIds[r]];
+          if (sp && sp.overall < weakestOvr) {
+            weakestOvr = sp.overall;
+            weakestRole = r;
+          }
+        }
+        const threshold = isMajorT1 ? 860 : 825;
+        if (weakestRole && weakestOvr < threshold) {
+          const oldId = nextClubs[cid].starterIds[weakestRole];
+          const signing = generatePlayer({
+            role: weakestRole,
+            regionId: c.regionId,
+            clubId: c.id,
+            minOvr: isMajorT1 ? 830 : 795,
+            maxOvr: isMajorT1 ? 905 : 865,
+            ageMin: 18,
+            ageMax: 23,
+            potential: Math.random() < 0.45 ? 'S' : 'A',
+          });
+          nextPlayers[signing.id] = signing;
+          nextClubs[cid] = {
+            ...nextClubs[cid],
+            starterIds: { ...nextClubs[cid].starterIds, [weakestRole]: signing.id },
+          };
+          delete nextPlayers[oldId];
+        }
+      }
     }
+
+    // プレイヤークラブの契約切れ選手（残0年）をFA市場へ放出
+    const nextFreeAgentIds = [...state.freeAgentIds];
+    const pClubUpdated = { ...nextClubs[pClub.id], starterIds: { ...nextClubs[pClub.id].starterIds }, subIds: [...nextClubs[pClub.id].subIds] };
+    for (const role of ROLES) {
+      const sid = pClubUpdated.starterIds[role];
+      const sp = nextPlayers[sid];
+      if (sp && sp.contractYearsLeft <= 0 && !sp.retiringThisYear) {
+        nextPlayers[sid] = { ...sp, clubId: null, contractYearsLeft: 0 };
+        nextFreeAgentIds.unshift(sid);
+        const subMatchIdx = pClubUpdated.subIds.findIndex((id) => nextPlayers[id]?.primaryRole === role);
+        if (subMatchIdx >= 0) {
+          const subId = pClubUpdated.subIds.splice(subMatchIdx, 1)[0];
+          pClubUpdated.starterIds[role] = subId;
+          logs.unshift({ week: 1, year: state.year + 1, message: `📤 ${sp.name} (${role}) が契約満了でFA流出！控えの ${nextPlayers[subId]?.name} が昇格しました。`, type: 'INFO' });
+        } else {
+          const fallback = generatePlayer({
+            role,
+            regionId: pClub.regionId,
+            clubId: pClub.id,
+            minOvr: pClub.tier === 1 ? 730 : 655,
+            maxOvr: pClub.tier === 1 ? 790 : 715,
+            ageMin: 17,
+            ageMax: 20,
+            potential: 'B',
+          });
+          nextPlayers[fallback.id] = fallback;
+          pClubUpdated.starterIds[role] = fallback.id;
+          logs.unshift({ week: 1, year: state.year + 1, message: `📤 ${sp.name} (${role}) が契約満了でFA流出！緊急昇格の ${fallback.name} が加入しました。`, type: 'INFO' });
+        }
+      }
+    }
+    pClubUpdated.subIds = pClubUpdated.subIds.filter((id) => {
+      const sp = nextPlayers[id];
+      if (sp && sp.contractYearsLeft <= 0 && !sp.retiringThisYear) {
+        nextPlayers[id] = { ...sp, clubId: null, contractYearsLeft: 0 };
+        nextFreeAgentIds.unshift(id);
+        logs.unshift({ week: 1, year: state.year + 1, message: `📤 控え ${sp.name} が契約満了によりFA市場へ移籍しました。`, type: 'INFO' });
+        return false;
+      }
+      return true;
+    });
+    nextClubs[pClub.id] = pClubUpdated;
 
     for (const cid of Object.keys(nextClubs)) {
       nextClubs[cid] = {
@@ -3599,6 +3699,7 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       commandsRemainingThisWeek: 2,
       clubs: nextClubs,
       players: nextPlayers,
+      freeAgentIds: nextFreeAgentIds,
       schedule: newSchedule,
       internationalBonuses: {
         msiExemptMajorRegions: [],

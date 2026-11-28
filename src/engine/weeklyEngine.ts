@@ -1087,6 +1087,7 @@ export function advanceWeek(state: GameState): GameState {
     nextScoutPool = nextScoutPool.slice(rotateCount);
   }
   const updatedPlayers = { ...transitioned.players };
+  const scoutSChance = 0.05 + (pClub.facilities.SCOUT_NETWORK - 1) * 0.012;
   while (nextScoutPool.length < 12) {
     const p = generatePlayer({
       role: ROLES[Math.floor(Math.random() * ROLES.length)],
@@ -1096,7 +1097,7 @@ export function advanceWeek(state: GameState): GameState {
       maxOvr: 770,
       ageMin: 16,
       ageMax: 19,
-      potential: Math.random() < 0.25 ? 'S' : Math.random() < 0.5 ? 'A' : 'B',
+      potential: Math.random() < scoutSChance ? 'S' : Math.random() < 0.45 ? 'A' : 'B',
       isScouted: false,
     });
     updatedPlayers[p.id] = p;

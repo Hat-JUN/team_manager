@@ -33,6 +33,36 @@ const FIRST_NAMES = [
   'Minjun', 'Seojun', 'Jiho', 'Hyun', 'Dohyun', 'Siwoo',
   'Wei', 'Chen', 'Xiao', 'Lin', 'Jie', 'Ming',
   'Soren', 'Viktor', 'Bjorn', 'Freja', 'Astrid', 'Magnus', 'Kael', 'Vane',
+  'Sylph', 'Raze', 'Nox', 'Arc', 'Nova', 'Onyx', 'Pulse', 'Apex',
+  'Cinder', 'Mirage', 'Phantom', 'Aether', 'Frost', 'Flare', 'Lotus', 'Gale',
+  'Orion', 'Specter', 'Wraith', 'Lumen', 'Echo', 'Atlas', 'Zenith', 'Chrono',
+  'Dusk', 'Dawn', 'Volt', 'Rex', 'Jin', 'Haneul', 'Haru', 'Renji',
+  'Kuro', 'Shiro', 'Toma', 'Yuma', 'Sena', 'Ryo', 'Akira', 'Hayato',
+  'Minseok', 'Jaehyun', 'Woojin', 'Jihoon', 'Tian', 'Elk', 'Creme', 'Zeph',
+  'Valkyr', 'Draven', 'Blitz', 'Strife', 'Bane', 'Cypher', 'Vortex', 'Kestrel',
+];
+
+const TIER2_CLUB_POOL: { name: string; shortName: string }[] = [
+  { name: 'Crimson Foxes', shortName: 'CFX' },
+  { name: 'Cobalt Ravens', shortName: 'CBR' },
+  { name: 'Iron Wolves', shortName: 'IRW' },
+  { name: 'Azure Dragons', shortName: 'AZD' },
+  { name: 'Obsidian Owls', shortName: 'OBO' },
+  { name: 'Silver Knights', shortName: 'SLK' },
+  { name: 'Neon Sharks', shortName: 'NSH' },
+  { name: 'Amber Hawks', shortName: 'AMH' },
+  { name: 'Emerald Vipers', shortName: 'EMV' },
+  { name: 'Solar Bears', shortName: 'SLB' },
+  { name: 'Midnight Lynx', shortName: 'MDL' },
+  { name: 'Tempest Titans', shortName: 'TPT' },
+  { name: 'Scarlet Phoenix', shortName: 'SCP' },
+  { name: 'Frost Giants', shortName: 'FRG' },
+  { name: 'Golden Griffin', shortName: 'GDG' },
+  { name: 'Shadow Panthers', shortName: 'SHP' },
+  { name: 'Thunder Eagles', shortName: 'THE' },
+  { name: 'Velvet Tigers', shortName: 'VLT' },
+  { name: 'Granite Bulls', shortName: 'GRB' },
+  { name: 'Phantom Jackals', shortName: 'PHJ' },
 ];
 
 const BLUE_TRAIT_POOL = BLUE_TRAIT_NAMES;
@@ -227,7 +257,7 @@ export function generatePlayer(opts: GeneratePlayerOptions): Player {
 
   return {
     id: nextId('ply'),
-    name: opts.name ?? `${pickRandom(FIRST_NAMES)}${randInt(10, 99)}`,
+    name: opts.name ?? pickRandom(FIRST_NAMES),
     age,
     nationalityRegionId: opts.regionId,
     primaryRole: opts.role,
@@ -545,16 +575,18 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
 
     // 2. Tier 2 クラブ生成 (Tier 1と同数: アカデミー枠 + 独立系クラブ)
     const academyCount = Math.max(2, Math.floor(region.tier2Count * 0.4));
+    const t2NameOffset = Object.keys(REGIONS).indexOf(regionId) * 3;
     for (let i = 0; i < region.tier2Count; i++) {
       const isAcademy = i < academyCount;
       const parentPreset = presets[i];
       const clubId = nextId('clb');
+      const t2Entry = TIER2_CLUB_POOL[(t2NameOffset + i - academyCount) % TIER2_CLUB_POOL.length];
       const clubName = isAcademy
         ? `${parentPreset.name} Academy`
-        : `${regionId} Challengers #${i - academyCount + 1}`;
+        : `${region.name} ${t2Entry.name}`;
       const shortName = isAcademy
         ? `${parentPreset.shortName}A`
-        : `${regionId}C${i - academyCount + 1}`;
+        : t2Entry.shortName;
       const prestige = isAcademy ? 62 : randInt(52, 66);
       const [minOvr, maxOvr] = getTierOvrRange(2, prestige, isMajor);
 
@@ -711,7 +743,7 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
       maxOvr: 760,
       ageMin: 16,
       ageMax: 19,
-      potential: Math.random() < 0.25 ? 'S' : Math.random() < 0.5 ? 'A' : 'B',
+      potential: Math.random() < 0.06 ? 'S' : Math.random() < 0.45 ? 'A' : 'B',
       isScouted: false, // 調査完了で能力・ポテンシャル・隠れ赤特が判明
     });
     players[p.id] = p;
