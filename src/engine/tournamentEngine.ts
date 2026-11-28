@@ -445,6 +445,20 @@ function drawGroupsWithRegionAvoidance(teams: Club[], groupCount: number): Club[
   return groups;
 }
 
+function decayTacticalMasteryOnPatch(nextClubs: Record<string, Club>, keepRatio = 0.65): void {
+  for (const cid of Object.keys(nextClubs)) {
+    const c = nextClubs[cid];
+    if (!c.tacticalMastery) continue;
+    const nextTac: Club['tacticalMastery'] = {};
+    for (const [k, v] of Object.entries(c.tacticalMastery)) {
+      if (typeof v === 'number') {
+        nextTac[k as keyof NonNullable<Club['tacticalMastery']>] = Math.round(v * keepRatio);
+      }
+    }
+    nextClubs[cid] = { ...c, tacticalMastery: nextTac };
+  }
+}
+
 function recordIntlHistory(
   nextHistory: TournamentRecord[],
   record: TournamentRecord
@@ -467,6 +481,7 @@ function transitionToSplit(
   logs: GameState['newsLog']
 ): GameState {
   resetAllSplitRecords(nextClubs);
+  decayTacticalMasteryOnPatch(nextClubs, 0.65);
   const pClub = nextClubs[state.playerClubId];
   const region = REGIONS[state.playerRegionId];
   const sameTier = Object.values(nextClubs).filter(
@@ -544,6 +559,7 @@ function startSpringClashPhase(
   const minorChamps = champions.filter((c) => REGIONS[c.regionId].category === 'MINOR');
   const majorChamps = champions.filter((c) => REGIONS[c.regionId].category === 'MAJOR');
   const nextPatch = generatePatchMeta(`${String(state.year).slice(-2)}.2`, 'Spring Clash メタ');
+  decayTacticalMasteryOnPatch(nextClubs, 0.7);
   const playerInClash = champions.some((c) => c.id === pClub.id);
 
   if (playerInClash) {
@@ -746,6 +762,7 @@ function startMsiPhase(
   }
 
   const nextPatch = generatePatchMeta(`${String(state.year).slice(-2)}.4`, 'MSI 真夏メタ');
+  decayTacticalMasteryOnPatch(nextClubs, 0.7);
   const playerInMsi = msiTeams.some((c) => c.id === pClub.id);
 
   if (playerInMsi) {
@@ -1037,6 +1054,7 @@ function startWorldsPhase(
   const region = REGIONS[state.playerRegionId];
   const regionIds = Object.keys(REGIONS) as RegionId[];
   const nextPatch = generatePatchMeta(`${String(state.year).slice(-2)}.6`, 'Worlds 頂上決戦メタ');
+  decayTacticalMasteryOnPatch(nextClubs, 0.7);
 
   const worldsTeams: Club[] = [];
   let playerWorldsSeed = 99;
@@ -1303,6 +1321,7 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       };
     }
     resetAllSplitRecords(nextClubs);
+  decayTacticalMasteryOnPatch(nextClubs, 0.65);
     if (!nextSchedule.some((m) => !m.isCompleted && m.competitionName.includes('Split 1'))) {
       const m = generateSplitMatchesForLeague(
         sameTierClubs(),

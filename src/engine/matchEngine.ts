@@ -186,13 +186,14 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
     const sur = calcTeamAverageStat(roster, 'SUR');
     const mac = calcTeamAverageStat(roster, 'MAC');
 
-    let baseScore = 0;
-    if (turn <= 2) baseScore = (lan * 0.55 + mov * 0.3 + mec * 0.15) / 4;
-    else if (turn <= 4) baseScore = (lan * 0.35 + mac * 0.35 + mov * 0.3) / 4;
-    else if (turn <= 6) baseScore = (mac * 0.45 + tmf * 0.4 + sur * 0.15) / 4;
-    else if (turn <= 8) baseScore = (tmf * 0.55 + sur * 0.3 + mac * 0.15) / 4;
-    else if (turn <= 10) baseScore = (tmf * 0.5 + mec * 0.35 + sur * 0.15) / 4;
-    else baseScore = (tmf * 0.4 + mec * 0.35 + mac * 0.25) / 4;
+    let rawBase = 0;
+    if (turn <= 2) rawBase = lan * 0.55 + mov * 0.3 + mec * 0.15;
+    else if (turn <= 4) rawBase = lan * 0.35 + mac * 0.35 + mov * 0.3;
+    else if (turn <= 6) rawBase = mac * 0.45 + tmf * 0.4 + sur * 0.15;
+    else if (turn <= 8) rawBase = tmf * 0.55 + sur * 0.3 + mac * 0.15;
+    else if (turn <= 10) rawBase = tmf * 0.5 + mec * 0.35 + sur * 0.15;
+    else rawBase = tmf * 0.4 + mec * 0.35 + mac * 0.25;
+    const baseScore = rawBase / 3.3;
 
     // 2. ドラフト補正・コンディション・疲労・スパイク（5人平均）
     let modifierSum = 0;
@@ -338,8 +339,9 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
     if (turn >= 3) {
       teamBuff += synergyBonus + matchupBonus;
       if (domArch && synergyBonus > 0) {
-        const mastery = clubObj.tacticalMastery?.[domArch] ?? 0;
-        teamBuff += Math.round(mastery / 12.5); // 練度100で最大+8
+        const aiFallback = !clubObj.isPlayerControlled ? Math.min(75, Math.max(25, clubObj.clubPrestige - 20)) : 0;
+        const mastery = clubObj.tacticalMastery?.[domArch] ?? aiFallback;
+        teamBuff += Math.round(mastery / 20); // 練度100で最大+5
       }
       teamBuff += clubObj.nextMatchScrimBuff ?? 0;
     }

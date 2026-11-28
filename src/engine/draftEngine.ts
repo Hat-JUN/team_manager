@@ -108,14 +108,14 @@ export function evaluateDraftModifiers(
   if (blueDom.archetype && redDom.archetype) {
     const cmp = compareArchetypeMatchup(blueDom.archetype, redDom.archetype);
     if (cmp === 1) {
-      blueMatchupBonus = 10;
+      blueMatchupBonus = 7;
       summaryLogs.push(
-        `構成相性: Blueの ${blueDom.archetype} 構成が Redの ${redDom.archetype} 構成に5すくみ有利 (集団戦 +10)`
+        `構成相性: Blueの ${blueDom.archetype} 構成が Redの ${redDom.archetype} 構成に5すくみ有利 (集団戦 +7)`
       );
     } else if (cmp === -1) {
-      redMatchupBonus = 10;
+      redMatchupBonus = 7;
       summaryLogs.push(
-        `構成相性: Redの ${redDom.archetype} 構成が Blueの ${blueDom.archetype} 構成に5すくみ有利 (集団戦 +10)`
+        `構成相性: Redの ${redDom.archetype} 構成が Blueの ${blueDom.archetype} 構成に5すくみ有利 (集団戦 +7)`
       );
     }
   }
