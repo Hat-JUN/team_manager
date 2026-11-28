@@ -520,8 +520,9 @@ export default function MatchModal({
     const padX = 36;
     const padY = 20;
     const visibleTurns = res.turns.slice(0, visibleCount);
-    const maxAbs = Math.max(3000, ...res.turns.map((t) => Math.abs(t.goldDiff)));
-    const totalSlots = Math.max(1, res.turns.length - 1);
+    const maxAbs = Math.max(3000, ...visibleTurns.map((t) => Math.abs(t.goldDiff)));
+    const axisMaxTurns = Math.max(10, res.turns.length);
+    const totalSlots = Math.max(1, axisMaxTurns - 1);
     const points = visibleTurns.map((t, idx) => {
       const x = padX + (idx / totalSlots) * (width - padX * 2);
       const y = height / 2 - (t.goldDiff / maxAbs) * (height / 2 - padY);
@@ -529,13 +530,15 @@ export default function MatchModal({
     });
     const polyline = points.map((p) => `${p.x},${p.y}`).join(' ');
     const latest = visibleTurns[visibleTurns.length - 1];
+    const isFinished = visibleCount >= res.turns.length;
 
     return (
       <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
         <div className="flex justify-between items-center text-[11px] text-slate-400 mb-1">
           <span>{homeClub.shortName} 有利 (+Gold)</span>
           <span className="font-semibold text-slate-200">
-            ゴールド差推移グラフ（Turn {visibleCount}/{res.turns.length}
+            ゴールド差推移グラフ（Turn {visibleCount}
+            {isFinished ? ` / 決着` : ''}
             {latest ? ` ｜ ${latest.goldDiff >= 0 ? '+' : ''}${latest.goldDiff.toLocaleString()}G` : ''}）
           </span>
           <span>{awayClub.shortName} 有利 (-Gold)</span>
@@ -543,11 +546,12 @@ export default function MatchModal({
         <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-36">
           <line x1={padX} y1={height / 2} x2={width - padX} y2={height / 2} stroke="#334155" strokeDasharray="4 4" />
           <polyline fill="none" stroke="#f59e0b" strokeWidth="3" points={polyline} />
-          {res.turns.map((t, idx) => {
+          {Array.from({ length: axisMaxTurns }, (_, idx) => {
+            const turnNum = idx + 1;
             const x = padX + (idx / totalSlots) * (width - padX * 2);
             return (
-              <text key={`lbl_${t.turn}`} x={x} y={height - 4} textAnchor="middle" fill={idx < visibleCount ? '#94a3b8' : '#334155'} fontSize="10">
-                T{t.turn}
+              <text key={`lbl_${turnNum}`} x={x} y={height - 4} textAnchor="middle" fill={idx < visibleCount ? '#94a3b8' : '#334155'} fontSize="10">
+                T{turnNum}
               </text>
             );
           })}
