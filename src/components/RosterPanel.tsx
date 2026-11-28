@@ -82,6 +82,8 @@ export default function RosterPanel({
   onDemoteToAcademy,
 }: RosterPanelProps) {
   const [renewYears, setRenewYears] = useState<number>(2);
+  const [mobileRole, setMobileRole] = useState<Role>('TOP');
+  const [tappedTrait, setTappedTrait] = useState<{ playerId: string; name: string } | null>(null);
   const teachCoaches = club.staffIds
     .map((id) => staffMap[id])
     .filter((s): s is StaffMember => Boolean(s && s.teachableTrait));
@@ -179,11 +181,16 @@ export default function RosterPanel({
             ].map(({ name, icon, cls }) => {
               const def = TRAIT_BY_NAME[name];
               const tooltipText = def ? `【${def.timing}】${def.description}` : `${name}（固有プレイスタイル特性）`;
+              const isTapped = tappedTrait?.playerId === p.id && tappedTrait?.name === name;
               return (
-                <span
+                <button
                   key={name}
+                  type="button"
                   title={tooltipText}
-                  className={`group relative px-1 py-0.5 text-[9px] rounded border cursor-help ${cls}`}
+                  onClick={() => setTappedTrait(isTapped ? null : { playerId: p.id, name })}
+                  className={`group relative px-1 py-0.5 text-[9px] rounded border cursor-pointer ${cls} ${
+                    isTapped ? 'ring-1 ring-amber-400' : ''
+                  }`}
                 >
                   {icon}{name}
                   <span className="hidden group-hover:block absolute left-0 bottom-full mb-1.5 z-30 w-56 p-2 rounded-lg bg-slate-950 border border-slate-700 shadow-xl text-[10px] text-slate-200 font-normal leading-relaxed pointer-events-none whitespace-normal text-left">
@@ -197,10 +204,22 @@ export default function RosterPanel({
                       {def?.description ?? '選手のプレイスタイルを表す固有特性。'}
                     </span>
                   </span>
-                </span>
+                </button>
               );
             })}
           </div>
+          {tappedTrait?.playerId === p.id && (() => {
+            const def = TRAIT_BY_NAME[tappedTrait.name];
+            return (
+              <div className="p-2 rounded-lg bg-slate-950 border border-slate-700 text-[10px] space-y-0.5">
+                <p className="font-bold text-white">
+                  {def?.name ?? tappedTrait.name}
+                  <span className="ml-1.5 text-amber-300 font-normal">({def?.timing ?? '常時'})</span>
+                </p>
+                <p className="text-slate-300">{def?.description ?? '選手のプレイスタイルを表す固有特性。'}</p>
+              </div>
+            );
+          })()}
 
           {/* チャンピオン熟練度 */}
           {masteryList.length > 0 && (
@@ -322,13 +341,35 @@ export default function RosterPanel({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-1">
         <h2 className="text-base font-bold text-white">スタメン ロスター (5名)</h2>
-        <span className="text-xs text-slate-400">
-          外国人枠: 最大2名 / 緑文字 = ポテンシャル上限到達
+        <span className="text-[11px] sm:text-xs text-slate-400">
+          外国人枠: 最大2名 / 緑文字 = 上限到達（特性タップで詳細）
         </span>
       </div>
-      <div className="grid grid-cols-5 gap-2.5 min-w-[780px] overflow-x-auto">
+      {/* スマホ用ロール切替タブ */}
+      <div className="md:hidden space-y-2.5">
+        <div className="grid grid-cols-5 gap-1">
+          {ROLES.map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setMobileRole(r)}
+              className={`py-1.5 rounded-lg text-xs font-mono font-bold border transition-all cursor-pointer ${
+                mobileRole === r
+                  ? 'bg-amber-500 text-slate-950 border-amber-400'
+                  : 'bg-slate-900 text-slate-300 border-slate-800'
+              }`}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+        {players[club.starterIds[mobileRole]] &&
+          renderPlayerCard(players[club.starterIds[mobileRole]], mobileRole, true)}
+      </div>
+      {/* PC用5列表示 */}
+      <div className="hidden md:grid md:grid-cols-5 gap-2.5">
         {ROLES.map((r) => {
           const p = players[club.starterIds[r]];
           return p ? renderPlayerCard(p, r, true) : null;

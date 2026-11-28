@@ -528,19 +528,19 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       {/* 上部ステータスバー */}
-      <header className="bg-slate-900 border-b border-slate-800 px-5 py-2.5">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
+      <header className="bg-slate-900 border-b border-slate-800 px-3 sm:px-5 py-2.5">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
           <div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
               <span className="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-mono font-bold text-xs">
                 {playerClub.shortName}
               </span>
-              <h1 className="text-xl font-bold text-white">{playerClub.name}</h1>
-              <span className="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 text-xs font-semibold">
+              <h1 className="text-base sm:text-xl font-bold text-white">{playerClub.name}</h1>
+              <span className="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 text-[11px] sm:text-xs font-semibold">
                 {region.name} Tier {playerClub.tier}
               </span>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-[11px] sm:text-xs text-slate-400 mt-1">
               {gameState.year}年{' '}
               <strong className="text-white">
                 {gameState.phaseMaxTurns
@@ -554,7 +554,7 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-5">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-5 w-full sm:w-auto justify-between sm:justify-end">
             <div className="text-right">
               <p className="text-[11px] text-slate-400">クラブ資金</p>
               <p
@@ -635,8 +635,8 @@ export default function Home() {
       )}
 
       {/* ナビゲーションタブ */}
-      <nav className="bg-slate-900/60 border-b border-slate-800 px-5">
-        <div className="max-w-7xl mx-auto flex flex-wrap gap-1.5 py-1.5">
+      <nav className="bg-slate-900/60 border-b border-slate-800 px-3 sm:px-5">
+        <div className="max-w-7xl mx-auto flex flex-nowrap sm:flex-wrap gap-1.5 py-1.5 overflow-x-auto">
           {(
             [
               { id: 'WEEKLY', label: 'ターン進行 & 平日コマンド' },
@@ -652,7 +652,7 @@ export default function Home() {
               key={t.id}
               type="button"
               onClick={() => handleSelectTab(t.id)}
-              className={`relative px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`relative shrink-0 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === t.id
                   ? 'bg-amber-500 text-slate-950'
                   : 'bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-600'
@@ -671,7 +671,7 @@ export default function Home() {
       </nav>
 
       {/* メインエリア */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4">
         {activeTab === 'WEEKLY' && (
           <div className="grid lg:grid-cols-12 gap-4">
             {/* 左9カラム: スタメン疲労 + パッチ + 試合/ターン進行 + 平日コマンド */}

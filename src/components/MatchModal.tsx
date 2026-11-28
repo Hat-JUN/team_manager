@@ -567,7 +567,7 @@ export default function MatchModal({
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
       <div className="max-w-6xl w-full bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden my-4">
         {/* ヘッダー */}
-        <div className="px-6 py-4 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
+        <div className="px-3 sm:px-6 py-3 sm:py-4 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
           <div>
             <p className="text-xs font-mono text-amber-400">
               {match.competitionName} ({match.format}
@@ -700,11 +700,11 @@ export default function MatchModal({
                   <div className="grid md:grid-cols-2 gap-3">
                     {/* Blue Side */}
                     <div className="p-3 rounded-xl bg-slate-950 border border-sky-500/30 space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <span className="text-xs font-bold text-sky-300">
                           BLUE: {homeClub.shortName} {playerIsHome ? '(あなた)' : '(相手)'}
                         </span>
-                        <div className="flex gap-1">
+                        <div className="flex flex-wrap gap-1 justify-end">
                           {blueBans.map((bid, i) => (
                             <span
                               key={i}
@@ -747,11 +747,11 @@ export default function MatchModal({
 
                     {/* Red Side */}
                     <div className="p-3 rounded-xl bg-slate-950 border border-rose-500/30 space-y-2">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <span className="text-xs font-bold text-rose-300">
                           RED: {awayClub.shortName} {!playerIsHome ? '(あなた)' : '(相手)'}
                         </span>
-                        <div className="flex gap-1">
+                        <div className="flex flex-wrap gap-1 justify-end">
                           {redBans.map((bid, i) => (
                             <span
                               key={i}
