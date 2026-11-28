@@ -407,6 +407,18 @@ function settleSplitFinancesAndCP(
   }
 }
 
+function recordIntlHistory(
+  nextHistory: TournamentRecord[],
+  record: TournamentRecord
+): void {
+  const idx = nextHistory.findIndex((r) => r.year === record.year && r.name === record.name);
+  if (idx >= 0) {
+    nextHistory[idx] = record;
+  } else {
+    nextHistory.unshift(record);
+  }
+}
+
 function transitionToSplit(
   state: GameState,
   splitNum: 2 | 3,
@@ -1657,6 +1669,10 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         };
       }
       logs.unshift({ week: state.currentWeek, year: state.year, message: `😢 ${pClub.name} は Spring Clash プレイインで敗退しました。`, type: 'INFO' });
+      const clashParticipants = nextActiveIntl.standings.map((s) => nextClubs[s.clubId]).filter(Boolean);
+      if (clashParticipants.length > 0) {
+        recordIntlHistory(nextHistory, simulateBackgroundTournament('Spring Clash', state.year, clashParticipants, state, true));
+      }
       return transitionToSplit(state, 2, nextClubs, nextSchedule, nextHistory, nextBonuses, logs);
     }
 
@@ -1713,6 +1729,10 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         };
       }
       logs.unshift({ week: state.currentWeek, year: state.year, message: `😢 ${pClub.name} は Spring Clash メイングループで敗退しました。`, type: 'INFO' });
+      const clashParticipants = nextActiveIntl.standings.map((s) => nextClubs[s.clubId]).filter(Boolean);
+      if (clashParticipants.length > 0) {
+        recordIntlHistory(nextHistory, simulateBackgroundTournament('Spring Clash', state.year, clashParticipants, state, true));
+      }
       return transitionToSplit(state, 2, nextClubs, nextSchedule, nextHistory, nextBonuses, logs);
     }
 
@@ -1747,7 +1767,28 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         }
       }
       const doneFinal = nextSchedule.find((m) => m.competitionName.includes('Spring Clash 決勝'));
-      if (doneFinal?.isCompleted) {
+      if (doneFinal?.isCompleted && doneFinal.winnerClubId) {
+        const champ = nextClubs[doneFinal.winnerClubId];
+        const runnerUpId = doneFinal.winnerClubId === doneFinal.homeClubId ? doneFinal.awayClubId : doneFinal.homeClubId;
+        const runnerUp = nextClubs[runnerUpId];
+        recordIntlHistory(nextHistory, {
+          id: `hist_${state.year}_Spring_Clash`,
+          year: state.year,
+          name: 'Spring Clash',
+          championClubId: champ?.id ?? doneFinal.winnerClubId,
+          championName: champ?.name ?? '',
+          runnerUpName: runnerUp?.name ?? '',
+          top8ClubIds: Array.from(
+            new Set([
+              doneFinal.homeClubId,
+              doneFinal.awayClubId,
+              sf1?.homeClubId,
+              sf1?.awayClubId,
+              sf2?.homeClubId,
+              sf2?.awayClubId,
+            ].filter((id): id is string => Boolean(id)))
+          ),
+        });
         const finalistRegions = [doneFinal.homeClubId, doneFinal.awayClubId, sf1?.homeClubId, sf1?.awayClubId, sf2?.homeClubId, sf2?.awayClubId]
           .map((cid) => (cid ? nextClubs[cid]?.regionId : undefined))
           .filter((r): r is RegionId => Boolean(r && REGIONS[r].category === 'MAJOR'));
@@ -2103,6 +2144,15 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         const champ = nextClubs[gf.winnerClubId];
         const runnerUpId = loserOf(gf);
         const runnerUp = nextClubs[runnerUpId];
+        recordIntlHistory(nextHistory, {
+          id: `hist_${state.year}_MSI`,
+          year: state.year,
+          name: 'MSI',
+          championClubId: champ?.id ?? gf.winnerClubId,
+          championName: champ?.name ?? '',
+          runnerUpName: runnerUp?.name ?? '',
+          top8ClubIds: nextActiveIntl.standings.slice(0, 8).map((s) => s.clubId),
+        });
         const rankedByIntl = [...nextActiveIntl.standings]
           .sort((a, b) => (b.wins - b.losses) - (a.wins - a.losses))
           .map((s) => nextClubs[s.clubId]?.regionId)
@@ -2588,6 +2638,20 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       }
 
       const finalGf = nextSchedule.find((m) => m.competitionName.includes('Worlds STEP4 決勝'));
+      if (finalGf?.isCompleted && finalGf.winnerClubId) {
+        const champ = nextClubs[finalGf.winnerClubId];
+        const runnerUpId = finalGf.winnerClubId === finalGf.homeClubId ? finalGf.awayClubId : finalGf.homeClubId;
+        const runnerUp = nextClubs[runnerUpId];
+        recordIntlHistory(nextHistory, {
+          id: `hist_${state.year}_Worlds`,
+          year: state.year,
+          name: 'Worlds',
+          championClubId: champ?.id ?? finalGf.winnerClubId,
+          championName: champ?.name ?? '',
+          runnerUpName: runnerUp?.name ?? '',
+          top8ClubIds: qfs.flatMap((q) => (q ? [q.homeClubId, q.awayClubId] : [])).slice(0, 8),
+        });
+      }
       if (qfs[0]?.isCompleted) {
         let prize = 50000;
         let label = 'ベスト8';

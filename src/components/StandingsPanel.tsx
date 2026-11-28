@@ -923,25 +923,61 @@ export default function StandingsPanel({
         )}
       </div>
 
-      {tournamentHistory.length > 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-2.5">
-          <h3 className="font-bold text-white text-sm">国際大会・年間王者履歴</h3>
-          <div className="grid sm:grid-cols-2 gap-2.5">
-            {tournamentHistory.map((rec) => (
-              <div
-                key={rec.id}
-                className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs space-y-1"
-              >
-                <div className="flex justify-between font-bold text-amber-300">
-                  <span>{rec.year}年 {rec.name}</span>
-                  <span>🏆 {rec.championName}</span>
-                </div>
-                <p className="text-slate-400">準優勝: {rec.runnerUpName}</p>
-              </div>
-            ))}
+      {tournamentHistory.length > 0 && (() => {
+        const years = Array.from(new Set(tournamentHistory.map((r) => r.year))).sort((a, b) => b - a);
+        const tournNames: TournamentRecord['name'][] = ['Spring Clash', 'MSI', 'Worlds'];
+        return (
+          <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
+            <h3 className="font-bold text-white text-sm">国際大会・年間王者履歴</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="text-slate-400 border-b border-slate-800">
+                  <tr>
+                    <th className="py-2 px-3 w-20">年</th>
+                    <th className="py-2 px-3">Spring Clash</th>
+                    <th className="py-2 px-3">MSI</th>
+                    <th className="py-2 px-3">Worlds</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80">
+                  {years.map((yr) => (
+                    <tr key={yr} className="hover:bg-slate-800/30">
+                      <td className="py-2.5 px-3 font-mono font-bold text-slate-200 align-top">
+                        {yr}
+                      </td>
+                      {tournNames.map((tName) => {
+                        const rec = tournamentHistory.find((r) => r.year === yr && r.name === tName);
+                        const isPlayer = rec?.championClubId === playerClubId;
+                        return (
+                          <td key={tName} className="py-2.5 px-3 align-top">
+                            {rec ? (
+                              <div className={`space-y-0.5 ${isPlayer ? 'text-amber-300 font-bold' : 'text-slate-200'}`}>
+                                <p>
+                                  🏆 {rec.championName}
+                                  {isPlayer && (
+                                    <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200">
+                                      自チーム
+                                    </span>
+                                  )}
+                                </p>
+                                <p className="text-[11px] text-slate-400 font-normal">
+                                  準優勝: {rec.runnerUpName}
+                                </p>
+                              </div>
+                            ) : (
+                              <span className="text-slate-600">—</span>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

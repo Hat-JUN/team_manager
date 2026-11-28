@@ -83,6 +83,14 @@ export default function Home() {
     match: ScheduledMatch;
     result: SeriesSimulationResult;
   } | null>(null);
+  const [championBanner, setChampionBanner] = useState<{
+    title: string;
+    year: number;
+    clubName: string;
+    opponentName: string;
+    scoreLabel: string;
+    isInternational: boolean;
+  } | null>(null);
 
   useEffect(() => {
     const saved = loadGameFromLocalStorage();
@@ -388,6 +396,35 @@ export default function Home() {
 
     setActiveMatchModal(null);
     updateAndSave(progressedState, '試合結果を記録しました！');
+
+    const isIntlFinal =
+      m.competitionName.includes('Spring Clash 決勝') ||
+      m.competitionName.includes('MSI STEP3 グランドファイナル') ||
+      m.competitionName.includes('Worlds STEP4 決勝');
+    const isDomesticFinal =
+      (m.competitionName.includes('プレイオフ決勝') ||
+        m.competitionName.includes('プレイオフ グランドファイナル')) &&
+      !m.competitionName.includes('勝者側') &&
+      !m.competitionName.includes('敗者側');
+
+    if (winnerClubId === playerClub.id && (isIntlFinal || isDomesticFinal)) {
+      const oppClub = nextClubs[loserId];
+      const title = m.competitionName.includes('Worlds')
+        ? 'World Championship'
+        : m.competitionName.includes('MSI')
+        ? 'MSI'
+        : m.competitionName.includes('Spring Clash')
+        ? 'Spring Clash'
+        : m.competitionName.replace(/\s*\(Bo\d+\)$/, '');
+      setChampionBanner({
+        title,
+        year: gameState.year,
+        clubName: playerClub.name,
+        opponentName: oppClub?.name ?? '相手チーム',
+        scoreLabel: `${Math.max(homeScore, awayScore)} - ${Math.min(homeScore, awayScore)}`,
+        isInternational: isIntlFinal,
+      });
+    }
   };
 
   const handleAutoDraftMatch = (m: ScheduledMatch) => {
@@ -975,6 +1012,55 @@ export default function Home() {
           result={autoResultData.result}
           onClose={() => setAutoResultData(null)}
         />
+      )}
+
+      {championBanner && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div
+            className={`max-w-lg w-full rounded-2xl p-6 text-center space-y-4 shadow-2xl border-2 ${
+              championBanner.isInternational
+                ? 'bg-gradient-to-b from-amber-950/90 via-slate-900 to-slate-950 border-amber-400 shadow-amber-500/30'
+                : 'bg-gradient-to-b from-indigo-950/90 via-slate-900 to-slate-950 border-amber-400/70 shadow-indigo-500/20'
+            }`}
+          >
+            <div className="text-5xl animate-bounce">🏆</div>
+            <div className="space-y-1">
+              <p className="text-xs font-mono tracking-widest uppercase text-amber-300">
+                {championBanner.isInternational ? 'INTERNATIONAL CHAMPION' : 'SPLIT CHAMPION'}
+              </p>
+              <h2 className="text-2xl font-black text-white">
+                {championBanner.year}年 {championBanner.title} 優勝！！
+              </h2>
+            </div>
+            <div className="p-4 rounded-xl bg-slate-950/80 border border-amber-400/30 space-y-1.5">
+              <p className="text-lg font-extrabold text-amber-300">{championBanner.clubName}</p>
+              <p className="text-xs text-slate-300 font-mono">
+                決勝スコア {championBanner.scoreLabel} vs {championBanner.opponentName}
+              </p>
+              <div className="flex flex-wrap justify-center gap-1.5 pt-2">
+                {(['TOP', 'JG', 'MID', 'ADC', 'SUP'] as Role[]).map((r) => {
+                  const st = gameState.players[playerClub.starterIds[r]];
+                  return st ? (
+                    <span
+                      key={r}
+                      className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-200"
+                    >
+                      <span className="text-amber-400 font-mono mr-1">{r}</span>
+                      {st.name}
+                    </span>
+                  ) : null;
+                })}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setChampionBanner(null)}
+              className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm cursor-pointer shadow-lg shadow-amber-500/20"
+            >
+              栄光を胸に次へ進む
+            </button>
+          </div>
+        </div>
       )}
 
       {gameState.pendingEvent && (
