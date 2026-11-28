@@ -921,6 +921,46 @@ export default function StandingsPanel({
             ))}
           </div>
         )}
+
+        {selectedTier === 1 && (() => {
+          const acadClubs = Object.values(clubs)
+            .filter((c) => c.regionId === selectedRegion && c.tier === 1)
+            .sort((a, b) => (b.academyWins ?? 0) - (a.academyWins ?? 0) || (a.academyLosses ?? 0) - (b.academyLosses ?? 0));
+          return (
+            <div className="rounded-xl border border-emerald-500/30 bg-slate-900 overflow-hidden mt-4">
+              <div className="px-4 py-2 bg-slate-950/70 border-b border-slate-800 flex justify-between items-center text-xs">
+                <span className="font-bold text-emerald-300">{selectedRegion} U-20 アカデミーリーグ順位表</span>
+                <span className="text-slate-400">Tier 1 全クラブ参加（20歳以下限定）</span>
+              </div>
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-950/40 text-slate-400">
+                  <tr>
+                    <th className="py-2 px-4 w-12">順位</th>
+                    <th className="py-2 px-4">クラブ</th>
+                    <th className="py-2 px-4 text-right">勝</th>
+                    <th className="py-2 px-4 text-right">敗</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {acadClubs.map((c, idx) => (
+                    <tr
+                      key={c.id}
+                      className={c.id === playerClubId ? 'bg-emerald-500/10 text-emerald-200 font-semibold' : 'text-slate-200'}
+                    >
+                      <td className="py-2 px-4 font-mono">{idx + 1}</td>
+                      <td className="py-2 px-4">
+                        <span className="font-mono text-slate-400 mr-2">[{c.shortName}A]</span>
+                        {c.name} Academy
+                      </td>
+                      <td className="py-2 px-4 text-right font-mono">{c.academyWins ?? 0}</td>
+                      <td className="py-2 px-4 text-right font-mono">{c.academyLosses ?? 0}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        })()}
       </div>
 
       {tournamentHistory.length > 0 && (() => {

@@ -5,6 +5,7 @@ import { simulateSeries } from '@/engine/matchEngine';
 import { advancePhaseOrSubstep, isMatchInPhase } from '@/engine/tournamentEngine';
 import {
   calcOverall,
+  createAcademyRosterForClub,
   estimateSalary,
   generatePlayer,
   generateStaffCandidate,
@@ -925,6 +926,65 @@ export function advanceWeek(state: GameState): GameState {
     }
   }
 
+  // 1.5 U-20 アカデミーリーグ自動進行（Split 1/2/3中、全Tier 1クラブが参加）
+  if (
+    state.currentPhase === 'SPLIT_1' ||
+    state.currentPhase === 'SPLIT_2' ||
+    state.currentPhase === 'SPLIT_3'
+  ) {
+    const t1RegionClubs = Object.values(nextClubs).filter(
+      (c) => c.regionId === state.playerRegionId && c.tier === 1
+    );
+    for (const c of t1RegionClubs) {
+      if (!c.academyRosterIds) {
+        nextClubs[c.id] = {
+          ...nextClubs[c.id],
+          academyRosterIds: createAcademyRosterForClub(c.id, c.regionId, nextPlayers),
+          academyWins: nextClubs[c.id].academyWins ?? 0,
+          academyLosses: nextClubs[c.id].academyLosses ?? 0,
+        };
+      }
+    }
+    const shuffled = [...t1RegionClubs].sort(() => Math.random() - 0.5);
+    for (let i = 0; i + 1 < shuffled.length; i += 2) {
+      const cA = nextClubs[shuffled[i].id];
+      const cB = nextClubs[shuffled[i + 1].id];
+      const avgOvr = (clubObj: Club) => {
+        const ids = ROLES.map((r) => clubObj.academyRosterIds?.[r]).filter((id): id is string => Boolean(id));
+        if (ids.length === 0) return 660;
+        return ids.reduce((s, id) => s + (nextPlayers[id]?.overall ?? 660), 0) / ids.length;
+      };
+      const scoreA = avgOvr(cA) + (Math.random() - 0.5) * 40;
+      const scoreB = avgOvr(cB) + (Math.random() - 0.5) * 40;
+      const winClub = scoreA >= scoreB ? cA : cB;
+      const loseClub = scoreA >= scoreB ? cB : cA;
+      nextClubs[winClub.id] = { ...winClub, academyWins: (winClub.academyWins ?? 0) + 1 };
+      nextClubs[loseClub.id] = { ...loseClub, academyLosses: (loseClub.academyLosses ?? 0) + 1 };
+
+      for (const [targetC, gainAmt] of [
+        [winClub, 2],
+        [loseClub, 1],
+      ] as const) {
+        for (const r of ROLES) {
+          const aid = targetC.academyRosterIds?.[r];
+          const ap = aid ? nextPlayers[aid] : undefined;
+          if (!ap) continue;
+          const nextStats = { ...ap.stats };
+          const statKeys = ['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const;
+          const k1 = statKeys[Math.floor(Math.random() * statKeys.length)];
+          const k2 = statKeys[Math.floor(Math.random() * statKeys.length)];
+          nextStats[k1] = Math.min(getStatCap(ap, k1), nextStats[k1] + gainAmt);
+          nextStats[k2] = Math.min(getStatCap(ap, k2), nextStats[k2] + 1);
+          nextPlayers[ap.id] = {
+            ...ap,
+            stats: nextStats,
+            overall: calcOverall(nextStats),
+          };
+        }
+      }
+    }
+  }
+
   // 2. プレイヤークラブのコンディション・広報・スポンサー精算（給与/分配金はSplit終了時に案B一括精算）
   const pClub = { ...nextClubs[state.playerClubId] };
   const rosterIds = [...ROLES.map((r) => pClub.starterIds[r]), ...pClub.subIds];
@@ -1607,5 +1667,107 @@ export function applyPostMatchProgression(
     },
     players: nextPlayers,
     newsLog: logs,
+  };
+}
+
+/**
+ * U-20アカデミー選手を1軍サブへ昇格（空いた枠には新ルーキーを補充）
+ */
+export function promoteFromAcademy(
+  state: GameState,
+  role: Role
+): { nextState: GameState; message: string; success: boolean } {
+  const club = state.clubs[state.playerClubId];
+  if (club.tier !== 1 || !club.academyRosterIds?.[role]) {
+    return { nextState: state, message: '対象のアカデミー選手が見つかりません。', success: false };
+  }
+  if (club.subIds.length >= 5) {
+    return { nextState: state, message: '1軍サブ枠（最大5名）がいっぱいです。', success: false };
+  }
+  const pid = club.academyRosterIds[role]!;
+  const p = state.players[pid];
+  if (!p) return { nextState: state, message: '選手データが存在しません。', success: false };
+
+  const nextPlayers = { ...state.players };
+  const replacement = generatePlayer({
+    role,
+    regionId: club.regionId,
+    clubId: club.id,
+    minOvr: 625,
+    maxOvr: 705,
+    ageMin: 16,
+    ageMax: 18,
+    potential: Math.random() < 0.06 ? 'S' : Math.random() < 0.4 ? 'A' : 'B',
+  });
+  nextPlayers[replacement.id] = replacement;
+  nextPlayers[pid] = { ...p, contractYearsLeft: Math.max(2, p.contractYearsLeft), isScouted: true };
+
+  const nextClub: Club = {
+    ...club,
+    subIds: [...club.subIds, pid],
+    academyRosterIds: {
+      ...club.academyRosterIds,
+      [role]: replacement.id,
+    },
+  };
+  const msg = `⬆️ アカデミーの ${p.name} (${role} / OVR ${p.overall}) を1軍サブへ昇格させました（2軍補充: ${replacement.name}）。`;
+  return {
+    success: true,
+    message: msg,
+    nextState: {
+      ...state,
+      clubs: { ...state.clubs, [club.id]: nextClub },
+      players: nextPlayers,
+      newsLog: [
+        { week: state.currentWeek, year: state.year, message: msg, type: 'INFO' },
+        ...state.newsLog,
+      ],
+    },
+  };
+}
+
+/**
+ * 20歳以下の1軍サブ選手をU-20アカデミーへ降格（同ロールのアカデミー選手と入替）
+ */
+export function demoteSubToAcademy(
+  state: GameState,
+  subId: string
+): { nextState: GameState; message: string; success: boolean } {
+  const club = state.clubs[state.playerClubId];
+  if (club.tier !== 1 || !club.academyRosterIds) {
+    return { nextState: state, message: 'U-20アカデミーはTier 1所属時のみ利用できます。', success: false };
+  }
+  const sub = state.players[subId];
+  if (!sub || !club.subIds.includes(subId)) {
+    return { nextState: state, message: '対象の控え選手が見つかりません。', success: false };
+  }
+  if (sub.age > 20) {
+    return { nextState: state, message: 'U-20アカデミーへ送れるのは20歳以下の選手のみです。', success: false };
+  }
+  const role = sub.primaryRole;
+  const oldAcadId = club.academyRosterIds[role];
+  const nextSubIds = club.subIds.filter((id) => id !== subId);
+  if (oldAcadId) nextSubIds.push(oldAcadId);
+
+  const nextClub: Club = {
+    ...club,
+    subIds: nextSubIds,
+    academyRosterIds: {
+      ...club.academyRosterIds,
+      [role]: subId,
+    },
+  };
+  const msg = `⬇️ ${sub.name} (${role}, ${sub.age}歳) をU-20アカデミーへ降格させました。`;
+  return {
+    success: true,
+    message: msg,
+    nextState: {
+      ...state,
+      clubs: { ...state.clubs, [club.id]: nextClub },
+      newsLog: [
+        { week: state.currentWeek, year: state.year, message: msg, type: 'INFO' },
+        ...state.newsLog,
+      ],
+    },
   };
 }

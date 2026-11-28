@@ -2,7 +2,7 @@ import { generatePatchMeta } from '@/data/champions';
 import { REGIONS } from '@/data/regions';
 import { simulateSeries } from '@/engine/matchEngine';
 import { advanceTier1Playoff } from '@/engine/playoffEngine';
-import { calcOverall, generatePlayer, generateSplitMatchesForLeague } from '@/engine/worldGenerator';
+import { calcOverall, createAcademyRosterForClub, generatePlayer, generateSplitMatchesForLeague } from '@/engine/worldGenerator';
 import {
   ActiveInternationalTournament,
   Club,
@@ -311,6 +311,8 @@ function resetAllSplitRecords(clubsMap: Record<string, Club>): void {
       splitWins: 0,
       splitLosses: 0,
       splitGameDiff: 0,
+      academyWins: 0,
+      academyLosses: 0,
     };
   }
 }
@@ -328,7 +330,12 @@ function settleSplitFinancesAndCP(
   const pClub = { ...nextClubs[state.playerClubId] };
   const rosterIds = [...ROLES.map((r) => pClub.starterIds[r]), ...pClub.subIds];
 
-  const annualPlayerSalary = rosterIds.reduce((sum, id) => {
+  const academyIds =
+    pClub.tier === 1 && pClub.academyRosterIds
+      ? ROLES.map((r) => pClub.academyRosterIds?.[r]).filter((id): id is string => Boolean(id))
+      : [];
+  const allPayIds = [...rosterIds, ...academyIds];
+  const annualPlayerSalary = allPayIds.reduce((sum, id) => {
     const p = state.players[id];
     if (!p) return sum;
     const mult = p.isFranchisePlayer ? 0.8 : 1.0;
@@ -340,7 +347,8 @@ function settleSplitFinancesAndCP(
   );
   const splitSalary = Math.round((annualPlayerSalary + annualStaffSalary) / 3);
   const totalFacLv = Object.values(pClub.facilities).reduce((s, v) => s + v, 0);
-  const facilityUpkeep = totalFacLv * (pClub.tier === 1 ? 600 : pClub.tier === 2 ? 320 : 160);
+  const academyUpkeep = pClub.tier === 1 ? 5000 : 0;
+  const facilityUpkeep = totalFacLv * (pClub.tier === 1 ? 600 : pClub.tier === 2 ? 320 : 160) + academyUpkeep;
   const isMajorReg = REGIONS[pClub.regionId].category === 'MAJOR';
   const salaryCap =
     pClub.tier === 1 ? (isMajorReg ? 180000 : 120000) : pClub.tier === 2 ? 65000 : 35000;
@@ -2936,7 +2944,17 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       if (winnerClub && loserClub && winnerClub.tier > loserClub.tier) {
         const upperTier = loserClub.tier;
         const lowerTier = winnerClub.tier;
-        nextClubs[winnerId] = { ...winnerClub, tier: upperTier, championshipPoints: 0 };
+        nextClubs[winnerId] = {
+          ...winnerClub,
+          tier: upperTier,
+          championshipPoints: 0,
+          academyRosterIds:
+            upperTier === 1 && !winnerClub.academyRosterIds
+              ? createAcademyRosterForClub(winnerClub.id, winnerClub.regionId, nextPlayers)
+              : winnerClub.academyRosterIds,
+          academyWins: 0,
+          academyLosses: 0,
+        };
         nextClubs[loserId] = { ...loserClub, tier: lowerTier, championshipPoints: 0 };
         logs.unshift({
           week: state.currentWeek,
@@ -3661,6 +3679,55 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       return true;
     });
     nextClubs[pClub.id] = pClubUpdated;
+
+    // 全Tier1クラブのU-20アカデミー：21歳以上を卒業→国内FA市場へ放出し、新ルーキーを補充
+    for (const cid of Object.keys(nextClubs)) {
+      const c = nextClubs[cid];
+      if (c.tier !== 1) continue;
+      if (!c.academyRosterIds) {
+        nextClubs[cid] = {
+          ...c,
+          academyRosterIds: createAcademyRosterForClub(c.id, c.regionId, nextPlayers),
+          academyWins: 0,
+          academyLosses: 0,
+        };
+        continue;
+      }
+      const nextAcad = { ...c.academyRosterIds };
+      let acadChanged = false;
+      for (const role of ROLES) {
+        const aid = nextAcad[role];
+        const ap = aid ? nextPlayers[aid] : undefined;
+        if (ap && ap.age >= 21) {
+          nextPlayers[aid!] = { ...ap, clubId: null, contractYearsLeft: 0, isScouted: true };
+          nextFreeAgentIds.unshift(aid!);
+          const rookie = generatePlayer({
+            role,
+            regionId: c.regionId,
+            clubId: c.id,
+            minOvr: 630,
+            maxOvr: 725,
+            ageMin: 16,
+            ageMax: 18,
+            potential: Math.random() < 0.08 ? 'S' : Math.random() < 0.45 ? 'A' : 'B',
+          });
+          nextPlayers[rookie.id] = rookie;
+          nextAcad[role] = rookie.id;
+          acadChanged = true;
+          if (c.id === pClub.id) {
+            logs.unshift({
+              week: 1,
+              year: state.year + 1,
+              message: `🎓 アカデミーの ${ap.name} (${role}, 21歳, OVR ${ap.overall}) が卒業し国内FA市場へ移籍しました（新加入: ${rookie.name}）。`,
+              type: 'INFO',
+            });
+          }
+        }
+      }
+      if (acadChanged) {
+        nextClubs[cid] = { ...c, academyRosterIds: nextAcad };
+      }
+    }
 
     for (const cid of Object.keys(nextClubs)) {
       nextClubs[cid] = {

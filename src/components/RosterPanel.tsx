@@ -19,6 +19,8 @@ interface RosterPanelProps {
   onRetainPlayer?: (playerId: string) => void;
   onRenewContract?: (playerId: string, years: number) => void;
   onTeachTrait?: (coachId: string, targetPlayerId: string) => void;
+  onPromoteAcademyPlayer?: (role: Role) => void;
+  onDemoteToAcademy?: (subId: string) => void;
 }
 
 const ROLES: Role[] = ['TOP', 'JG', 'MID', 'ADC', 'SUP'];
@@ -76,6 +78,8 @@ export default function RosterPanel({
   onRetainPlayer,
   onRenewContract,
   onTeachTrait,
+  onPromoteAcademyPlayer,
+  onDemoteToAcademy,
 }: RosterPanelProps) {
   const [renewYears, setRenewYears] = useState<number>(2);
   const teachCoaches = club.staffIds
@@ -254,6 +258,15 @@ export default function RosterPanel({
               {p.primaryRole} 起用
             </button>
           )}
+          {!isStarter && club.tier === 1 && p.age <= 20 && onDemoteToAcademy && (
+            <button
+              type="button"
+              onClick={() => onDemoteToAcademy(p.id)}
+              className="w-full px-2 py-1 rounded text-[10px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 cursor-pointer"
+            >
+              U-20 2軍へ降格
+            </button>
+          )}
           {(p.retiringThisYear || p.age >= 26) && onConvertToCoach && (
             <button
               type="button"
@@ -329,6 +342,53 @@ export default function RosterPanel({
             {club.subIds.map((id) => {
               const p = players[id];
               return p ? renderPlayerCard(p, `SUB(${p.primaryRole})`, false) : null;
+            })}
+          </div>
+        </div>
+      )}
+
+      {club.tier === 1 && club.academyRosterIds && (
+        <div className="pt-3 space-y-2 border-t border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-emerald-300">
+              U-20 アカデミーロスター（2軍）
+            </h2>
+            <span className="text-xs font-mono text-slate-400">
+              アカデミーリーグ戦績: <strong className="text-emerald-300">{club.academyWins ?? 0}勝 {club.academyLosses ?? 0}敗</strong>（21歳で卒業→FA市場へ）
+            </span>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
+            {ROLES.map((r) => {
+              const ap = club.academyRosterIds?.[r] ? players[club.academyRosterIds[r]!] : undefined;
+              if (!ap) return null;
+              const rb = getOvrRankBadge(ap.overall);
+              return (
+                <div key={ap.id} className="p-2.5 rounded-xl border border-emerald-500/30 bg-slate-900/80 flex flex-col justify-between gap-2">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded bg-slate-800 text-emerald-300">
+                        {r}
+                      </span>
+                      <span className={`px-1.5 py-0.5 text-[10px] font-bold rounded border ${rb.cls}`}>
+                        {rb.label} {ap.overall}
+                      </span>
+                    </div>
+                    <p className="font-bold text-white text-xs truncate">{ap.name}</p>
+                    <p className="text-[10px] text-slate-400">
+                      {ap.age}歳 / Pot <strong className="text-amber-300">{ap.potential}</strong> / {ap.salaryPerYear.toLocaleString()}Cr
+                    </p>
+                  </div>
+                  {onPromoteAcademyPlayer && (
+                    <button
+                      type="button"
+                      onClick={() => onPromoteAcademyPlayer(r)}
+                      className="w-full px-2 py-1 rounded text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                    >
+                      1軍サブへ昇格
+                    </button>
+                  )}
+                </div>
+              );
             })}
           </div>
         </div>

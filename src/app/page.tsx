@@ -28,6 +28,7 @@ import {
   ARCHETYPE_LABELS,
   cancelSponsorContract,
   convertPlayerToCoach,
+  demoteSubToAcademy,
   executeWeekdayCommand,
   fireStaffMember,
   getMaxSponsorSlots,
@@ -35,6 +36,7 @@ import {
   hasUpperScrimOpponent,
   hireStaffMember,
   poachPlayerFromClub,
+  promoteFromAcademy,
   renewPlayerContract,
   retainRetiringPlayer,
   scoutPlayer,
@@ -272,6 +274,16 @@ export default function Home() {
 
   const handleTeachTrait = (coachId: string, targetPlayerId: string) => {
     const res = teachTraitFromCoach(gameState, coachId, targetPlayerId);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handlePromoteAcademyPlayer = (role: Role) => {
+    const res = promoteFromAcademy(gameState, role);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleDemoteToAcademy = (subId: string) => {
+    const res = demoteSubToAcademy(gameState, subId);
     updateAndSave(res.nextState, res.message);
   };
 
@@ -919,6 +931,8 @@ export default function Home() {
             onRetainPlayer={handleRetainPlayer}
             onRenewContract={handleRenewContract}
             onTeachTrait={handleTeachTrait}
+            onPromoteAcademyPlayer={handlePromoteAcademyPlayer}
+            onDemoteToAcademy={handleDemoteToAcademy}
           />
         )}
 

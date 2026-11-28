@@ -99,7 +99,30 @@ export function estimateSalary(overall: number): number {
   return randInt(1500, 3000);
 }
 
-function createInitialFacilities(level: number): FacilityLevels {
+export function createAcademyRosterForClub(
+  clubId: string,
+  regionId: RegionId,
+  playersMap: Record<string, Player>
+): Record<Role, string> {
+  const roster = {} as Record<Role, string>;
+  for (const role of ROLES) {
+    const p = generatePlayer({
+      role,
+      regionId,
+      clubId,
+      minOvr: 635,
+      maxOvr: 730,
+      ageMin: 16,
+      ageMax: 19,
+      potential: Math.random() < 0.08 ? 'S' : Math.random() < 0.45 ? 'A' : 'B',
+    });
+    playersMap[p.id] = p;
+    roster[role] = p.id;
+  }
+  return roster;
+}
+
+export function createInitialFacilities(level: number): FacilityLevels {
   return {
     PRACTICE_ROOM: level,
     TACTICAL_LAB: level,
@@ -550,6 +573,7 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
       }
 
       const facLv = Math.min(8, Math.max(4, Math.round((preset.prestige - 55) / 5)));
+      const academyRosterIds = createAcademyRosterForClub(clubId, regionId, players);
       clubs[clubId] = {
         id: clubId,
         name: preset.name,
@@ -563,6 +587,9 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
         facilities: createInitialFacilities(facLv),
         starterIds,
         subIds: [],
+        academyRosterIds,
+        academyWins: 0,
+        academyLosses: 0,
         staffIds: [],
         sponsors: [],
         championshipPoints: 0,
@@ -573,21 +600,14 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
       };
     }
 
-    // 2. Tier 2 クラブ生成 (Tier 1と同数: アカデミー枠 + 独立系クラブ)
-    const academyCount = Math.max(2, Math.floor(region.tier2Count * 0.4));
+    // 2. Tier 2 クラブ生成 (純粋な独立プロクラブのみ：アカデミーは別軸のU-20リーグへ分離)
     const t2NameOffset = Object.keys(REGIONS).indexOf(regionId) * 3;
     for (let i = 0; i < region.tier2Count; i++) {
-      const isAcademy = i < academyCount;
-      const parentPreset = presets[i];
       const clubId = nextId('clb');
-      const t2Entry = TIER2_CLUB_POOL[(t2NameOffset + i - academyCount) % TIER2_CLUB_POOL.length];
-      const clubName = isAcademy
-        ? `${parentPreset.name} Academy`
-        : `${region.name} ${t2Entry.name}`;
-      const shortName = isAcademy
-        ? `${parentPreset.shortName}A`
-        : t2Entry.shortName;
-      const prestige = isAcademy ? 62 : randInt(52, 66);
+      const t2Entry = TIER2_CLUB_POOL[(t2NameOffset + i) % TIER2_CLUB_POOL.length];
+      const clubName = `${region.name} ${t2Entry.name}`;
+      const shortName = t2Entry.shortName;
+      const prestige = randInt(54, 67);
       const [minOvr, maxOvr] = getTierOvrRange(2, prestige, isMajor);
 
       const starterIds = {} as Record<Role, string>;
@@ -612,10 +632,9 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
         regionId,
         tier: 2,
         isPlayerControlled: false,
-        isAcademyTeam: isAcademy,
-        parentClubId: isAcademy ? tier1ClubIds[i] : undefined,
+        isAcademyTeam: false,
         funds: 35000,
-        fanPopularity: isAcademy ? 120 : randInt(40, 100),
+        fanPopularity: randInt(40, 100),
         facilities: createInitialFacilities(2),
         starterIds,
         subIds: [],

@@ -213,6 +213,10 @@ export interface Club {
   nextMatchScrimBuff?: number;
   /** 格上スクリムのクールダウン残ターン */
   upperScrimCooldown?: number;
+  /** U-20 アカデミーロスター（Tier 1 必須・20歳以下限定） */
+  academyRosterIds?: Partial<Record<Role, string>>;
+  academyWins?: number;
+  academyLosses?: number;
 }
 
 // ============================================================================
