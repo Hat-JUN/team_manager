@@ -438,15 +438,17 @@ function startSpringClashPhase(
   const pClub = nextClubs[state.playerClubId];
   const region = REGIONS[state.playerRegionId];
   const regionIds = Object.keys(REGIONS) as RegionId[];
-  const sp1Final = nextSchedule.find(
-    (m) =>
-      (m.competitionName.includes('Split 1 プレイオフ決勝') ||
-        m.competitionName.includes('Split 1 プレイオフ グランドファイナル') ||
-        (m.competitionName.includes('Split 1 プレイオフ') && m.competitionName.includes('決勝'))) &&
-      !m.competitionName.includes('勝者側') &&
-      !m.competitionName.includes('敗者側') &&
-      m.isCompleted
-  );
+  const sp1Final = nextSchedule
+    .filter(
+      (m) =>
+        (m.competitionName.includes('Split 1 プレイオフ決勝') ||
+          m.competitionName.includes('Split 1 プレイオフ グランドファイナル') ||
+          (m.competitionName.includes('Split 1 プレイオフ') && m.competitionName.includes('決勝'))) &&
+        !m.competitionName.includes('勝者側') &&
+        !m.competitionName.includes('敗者側') &&
+        m.isCompleted
+    )
+    .pop();
 
   const champions: Club[] = [];
   for (const rid of regionIds) {
@@ -615,15 +617,17 @@ function startMsiPhase(
   const pClub = nextClubs[state.playerClubId];
   const region = REGIONS[state.playerRegionId];
   const regionIds = Object.keys(REGIONS) as RegionId[];
-  const sp2Final = nextSchedule.find(
-    (m) =>
-      (m.competitionName.includes('Split 2 プレイオフ決勝') ||
-        m.competitionName.includes('Split 2 プレイオフ グランドファイナル') ||
-        (m.competitionName.includes('Split 2 プレイオフ') && m.competitionName.includes('決勝'))) &&
-      !m.competitionName.includes('勝者側') &&
-      !m.competitionName.includes('敗者側') &&
-      m.isCompleted
-  );
+  const sp2Final = nextSchedule
+    .filter(
+      (m) =>
+        (m.competitionName.includes('Split 2 プレイオフ決勝') ||
+          m.competitionName.includes('Split 2 プレイオフ グランドファイナル') ||
+          (m.competitionName.includes('Split 2 プレイオフ') && m.competitionName.includes('決勝'))) &&
+        !m.competitionName.includes('勝者側') &&
+        !m.competitionName.includes('敗者側') &&
+        m.isCompleted
+    )
+    .pop();
 
   const msiTeams: Club[] = [];
   let playerSeedRank: 1 | 2 = 1;
