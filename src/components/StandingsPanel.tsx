@@ -925,7 +925,10 @@ export default function StandingsPanel({
 
       {tournamentHistory.length > 0 && (() => {
         const years = Array.from(new Set(tournamentHistory.map((r) => r.year))).sort((a, b) => b - a);
-        const tournNames: TournamentRecord['name'][] = ['Spring Clash', 'MSI', 'Worlds'];
+        const hasT2 = tournamentHistory.some((r) => r.name === 'Tier 2 Cup');
+        const tournNames: TournamentRecord['name'][] = hasT2
+          ? ['Spring Clash', 'MSI', 'Tier 2 Cup', 'Worlds']
+          : ['Spring Clash', 'MSI', 'Worlds'];
         return (
           <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 space-y-3">
             <h3 className="font-bold text-white text-sm">国際大会・年間王者履歴</h3>
@@ -934,9 +937,9 @@ export default function StandingsPanel({
                 <thead className="text-slate-400 border-b border-slate-800">
                   <tr>
                     <th className="py-2 px-3 w-20">年</th>
-                    <th className="py-2 px-3">Spring Clash</th>
-                    <th className="py-2 px-3">MSI</th>
-                    <th className="py-2 px-3">Worlds</th>
+                    {tournNames.map((tName) => (
+                      <th key={tName} className="py-2 px-3">{tName}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">

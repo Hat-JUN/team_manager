@@ -54,7 +54,7 @@ export function isMatchInPhase(match: ScheduledMatch, phase: SeasonPhase): boole
     case 'SPRING_CLASH':
       return name.includes('Spring Clash');
     case 'MSI':
-      return name.includes('MSI');
+      return name.includes('MSI') || name.includes('Tier 2 Cup');
     case 'PROMOTION':
       return (
         name.includes('シーズンファイナル') ||
@@ -445,6 +445,44 @@ function drawGroupsWithRegionAvoidance(teams: Club[], groupCount: number): Club[
   return groups;
 }
 
+function drawTier2Groups(pool1: Club[], pool2: Club[], pool3: Club[]): Club[][] {
+  const shuffle = <T,>(arr: T[]): T[] => {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  };
+  const p1 = shuffle(pool1);
+  const p2 = shuffle(pool2);
+  const p3 = shuffle(pool3);
+  const groups: Club[][] = Array.from({ length: 6 }, (_, i) => (p1[i] ? [p1[i]] : []));
+
+  const assignPool = (pool: Club[], targetSize: number) => {
+    const assign = (idx: number, allowCollision: boolean): boolean => {
+      if (idx >= pool.length) return true;
+      const team = pool[idx];
+      const cands = groups
+        .map((g, gi) => ({ g, gi }))
+        .filter(({ g }) => g.length < targetSize)
+        .filter(({ g }) => allowCollision || !g.some((c) => c.regionId === team.regionId))
+        .sort((a, b) => a.g.length - b.g.length || Math.random() - 0.5);
+      for (const { g } of cands) {
+        g.push(team);
+        if (assign(idx + 1, allowCollision)) return true;
+        g.pop();
+      }
+      return false;
+    };
+    if (!assign(0, false)) assign(0, true);
+  };
+
+  assignPool(p2, 3);
+  assignPool(p3, 4);
+  return groups;
+}
+
 function decayTacticalMasteryOnPatch(nextClubs: Record<string, Club>, keepRatio = 0.65): void {
   for (const cid of Object.keys(nextClubs)) {
     const c = nextClubs[cid];
@@ -763,6 +801,132 @@ function startMsiPhase(
 
   const nextPatch = generatePatchMeta(`${String(state.year).slice(-2)}.4`, 'MSI 真夏メタ');
   decayTacticalMasteryOnPatch(nextClubs, 0.7);
+
+  // Tier 2 プレイヤーの場合：MSI同時期に「Tier 2 Cup (24チーム)」を開催
+  if (pClub.tier === 2) {
+    const msiRec = simulateBackgroundTournament('MSI', state.year, msiTeams, state, true);
+    recordIntlHistory(nextHistory, msiRec);
+    const majors = msiTeams.filter((c) => REGIONS[c.regionId].category === 'MAJOR').slice(0, 2).map((c) => c.regionId);
+    const minors = msiTeams.filter((c) => REGIONS[c.regionId].category === 'MINOR').slice(0, 2).map((c) => c.regionId);
+    const updatedBonuses = {
+      ...nextBonuses,
+      worldsExtraMajorRegions: Array.from(new Set([...nextBonuses.worldsExtraMajorRegions, ...majors])).slice(0, 2),
+      worldsExtraMinorRegions: Array.from(new Set([...nextBonuses.worldsExtraMinorRegions, ...minors])).slice(0, 2),
+    };
+
+    const pool1: Club[] = [];
+    const pool2: Club[] = [];
+    const pool3: Club[] = [];
+    for (const rid of regionIds) {
+      const reg = REGIONS[rid];
+      const t2List = getSortedClubs(Object.values(nextClubs).filter((c) => c.regionId === rid && c.tier === 2));
+      let s1 = t2List[0];
+      let s2 = t2List[1];
+      if (rid === pClub.regionId && sp2Final?.winnerClubId && nextClubs[sp2Final.winnerClubId]) {
+        s1 = nextClubs[sp2Final.winnerClubId];
+        const lId = sp2Final.winnerClubId === sp2Final.homeClubId ? sp2Final.awayClubId : sp2Final.homeClubId;
+        if (nextClubs[lId] && lId !== s1.id) s2 = nextClubs[lId];
+      }
+      if (reg.category === 'MAJOR') {
+        if (s1) pool1.push(s1);
+        if (s2) pool2.push(s2);
+      } else {
+        if (s1) pool2.push(s1);
+        if (s2) pool3.push(s2);
+      }
+    }
+
+    const t2All = [...pool1, ...pool2, ...pool3];
+    const inT2Cup = t2All.some((c) => c.id === pClub.id);
+    if (inT2Cup) {
+      const groups6 = drawTier2Groups(pool1, pool2, pool3);
+      const grpLabels = ['Group A', 'Group B', 'Group C', 'Group D', 'Group E', 'Group F'];
+      const myGrpIdx = Math.max(0, groups6.findIndex((g) => g.some((c) => c.id === pClub.id)));
+      const myGrp = groups6[myGrpIdx];
+      const g1 = myGrp[0];
+      const g2a = myGrp[1];
+      const g2b = myGrp[2];
+      const g3 = myGrp[3];
+      if (g1 && g2a && g2b && g3) {
+        nextSchedule.push(
+          makeMatch(1, 'Tier 2 Cup STEP1 グループR1-A (Bo3)', g1.id, g3.id, 'Bo3', false),
+          makeMatch(1, 'Tier 2 Cup STEP1 グループR1-B (Bo3)', g2a.id, g2b.id, 'Bo3', false)
+        );
+      }
+      const activeIntl: ActiveInternationalTournament = {
+        name: 'Tier 2 Cup',
+        step: 1,
+        stepLabel: 'STEP 1: グループGSL (6×4組 Bo3・Pool1vs3 / Pool2vs2 → 各組上位2チーム突破)',
+        isHardFearless: false,
+        standings: groups6.flatMap((g, idx) =>
+          g.map((c) => ({
+            clubId: c.id,
+            group: `${grpLabels[idx]} (GSL Bo3)`,
+            wins: 0,
+            losses: 0,
+            status: 'PLAYING' as const,
+          }))
+        ),
+      };
+      logs.unshift({
+        week: 1,
+        year: state.year,
+        message: `🌍 ${pClub.name} が『Tier 2 Cup』に出場！（ボーナス期間：毎ターンコマンド×2回）`,
+        type: 'AWARD',
+      });
+      return {
+        ...state,
+        clubs: nextClubs,
+        schedule: nextSchedule,
+        tournamentHistory: nextHistory,
+        internationalBonuses: updatedBonuses,
+        activeInternational: activeIntl,
+        currentPatch: nextPatch,
+        currentPhase: 'MSI',
+        currentWeek: 1,
+        phaseMaxTurns: undefined,
+        totalTurns: (state.totalTurns ?? state.currentWeek) + 1,
+        commandsRemainingThisWeek: 2,
+        newsLog: logs,
+      };
+    } else {
+      const activeIntl: ActiveInternationalTournament = {
+        name: 'Tier 2 Cup',
+        step: 3,
+        stepLabel: `Tier 2 Cup 観戦期間 — 5ターン育成可能（コマンド×2）`,
+        isHardFearless: false,
+        standings: t2All.map((c) => ({
+          clubId: c.id,
+          group: '出場チーム',
+          wins: 0,
+          losses: 0,
+          status: 'PLAYING' as const,
+        })),
+      };
+      logs.unshift({
+        week: 1,
+        year: state.year,
+        message: `🌍 『Tier 2 Cup』開幕！不参加のため5ターンの強化期間（コマンド×2）に入ります。`,
+        type: 'INFO',
+      });
+      return {
+        ...state,
+        clubs: nextClubs,
+        schedule: nextSchedule,
+        tournamentHistory: nextHistory,
+        internationalBonuses: updatedBonuses,
+        activeInternational: activeIntl,
+        currentPatch: nextPatch,
+        currentPhase: 'MSI',
+        currentWeek: 1,
+        phaseMaxTurns: 5,
+        totalTurns: (state.totalTurns ?? state.currentWeek) + 1,
+        commandsRemainingThisWeek: 2,
+        newsLog: logs,
+      };
+    }
+  }
+
   const playerInMsi = msiTeams.some((c) => c.id === pClub.id);
 
   if (playerInMsi) {
@@ -1886,7 +2050,10 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
     }
 
     const playerRemaining = nextSchedule.filter(
-      (m) => !m.isCompleted && m.competitionName.includes('MSI') && (m.homeClubId === pClub.id || m.awayClubId === pClub.id)
+      (m) =>
+        !m.isCompleted &&
+        (m.competitionName.includes('MSI') || m.competitionName.includes('Tier 2 Cup')) &&
+        (m.homeClubId === pClub.id || m.awayClubId === pClub.id)
     );
     if (playerRemaining.length > 0) {
       const nextW = Math.min(...playerRemaining.map((m) => m.week));
@@ -1896,8 +2063,282 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         schedule: nextSchedule,
         currentWeek: Math.max(state.currentWeek + 1, nextW),
         totalTurns: nextTotalTurns,
-        commandsRemainingThisWeek: 1,
+        commandsRemainingThisWeek: nextActiveIntl?.name === 'Tier 2 Cup' ? 2 : 1,
       };
+    }
+
+    // Tier 2 Cup 進行処理
+    if (nextActiveIntl?.name === 'Tier 2 Cup' && nextActiveIntl.step === 1) {
+      nextSchedule = nextSchedule.map((m) =>
+        !m.isCompleted && m.competitionName.includes('Tier 2 Cup STEP1')
+          ? simulateMatchInPlace(m, nextClubs, state, false)
+          : m
+      );
+      const findT2S1 = (kw: string) =>
+        nextSchedule.find((m) => m.competitionName.includes('Tier 2 Cup STEP1') && m.competitionName.includes(kw));
+      const loserOf = (m: ScheduledMatch) => (m.winnerClubId === m.homeClubId ? m.awayClubId : m.homeClubId);
+      const r1a = findT2S1('R1-A');
+      const r1b = findT2S1('R1-B');
+      if (r1a?.winnerClubId && r1b?.winnerClubId && !findT2S1('WB決勝')) {
+        const nextW = state.currentWeek + 1;
+        const wb = makeMatch(nextW, 'Tier 2 Cup STEP1 グループWB決勝 (Bo3)', r1a.winnerClubId, r1b.winnerClubId, 'Bo3', false);
+        const lb = makeMatch(nextW, 'Tier 2 Cup STEP1 グループLB1 (Bo3)', loserOf(r1a), loserOf(r1b), 'Bo3', false);
+        nextSchedule.push(wb, lb);
+        if ([wb, lb].some((m) => m.homeClubId === pClub.id || m.awayClubId === pClub.id)) {
+          return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 2 };
+        }
+        nextSchedule = nextSchedule.map((m) => (!m.isCompleted && m.competitionName.includes('Tier 2 Cup STEP1') ? simulateMatchInPlace(m, nextClubs, state, false) : m));
+      }
+      const wb = findT2S1('WB決勝');
+      const lb = findT2S1('LB1');
+      if (wb?.winnerClubId && lb?.winnerClubId && !findT2S1('敗者復活')) {
+        const nextW = state.currentWeek + 1;
+        const dec = makeMatch(nextW, 'Tier 2 Cup STEP1 グループ敗者復活戦 (Bo3)', loserOf(wb), lb.winnerClubId, 'Bo3', false);
+        nextSchedule.push(dec);
+        if (dec.homeClubId === pClub.id || dec.awayClubId === pClub.id) {
+          return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 2 };
+        }
+        nextSchedule[nextSchedule.length - 1] = simulateMatchInPlace(dec, nextClubs, state, false);
+      }
+      const dec = findT2S1('敗者復活');
+      if (wb?.winnerClubId && dec?.winnerClubId) {
+        const myQual = [wb.winnerClubId, dec.winnerClubId];
+        if (!myQual.includes(pClub.id)) {
+          logs.unshift({ week: state.currentWeek, year: state.year, message: `😢 ${pClub.name} は Tier 2 Cup グループステージで敗退しました。`, type: 'INFO' });
+          return transitionToSplit(state, 3, nextClubs, nextSchedule, nextHistory, nextBonuses, logs);
+        }
+        const myGrpName = nextActiveIntl.standings.find((s) => s.clubId === pClub.id)?.group;
+        const otherGrpNames = Array.from(new Set(nextActiveIntl.standings.map((s) => s.group))).filter((g) => g !== myGrpName);
+        const qual12: Club[] = myQual.map((id) => nextClubs[id]).filter(Boolean);
+        for (const gn of otherGrpNames) {
+          const gClubs = nextActiveIntl.standings.filter((s) => s.group === gn).map((s) => nextClubs[s.clubId]).filter(Boolean);
+          const gRes = makeIntlStandings(gClubs, gn, 3, 2, nextClubs, pClub.id);
+          gRes.filter((e) => e.status === 'QUALIFIED').forEach((e) => {
+            if (nextClubs[e.clubId]) qual12.push(nextClubs[e.clubId]);
+          });
+        }
+        const groups4 = drawGroupsWithRegionAvoidance(qual12.slice(0, 12), 4);
+        const grpLabels = ['STEP2 Group A (3チームBo3)', 'STEP2 Group B (3チームBo3)', 'STEP2 Group C (3チームBo3)', 'STEP2 Group D (3チームBo3)'];
+        const myGrp3 = groups4.find((g) => g.some((c) => c.id === pClub.id)) ?? groups4[0];
+        const opps = myGrp3.filter((c) => c.id !== pClub.id);
+        const nextW = state.currentWeek + 1;
+        opps.forEach((opp, idx) => {
+          nextSchedule.push(makeMatch(nextW + idx, `Tier 2 Cup STEP2 グループ第${idx + 1}戦 (Bo3)`, pClub.id, opp.id, 'Bo3', false));
+        });
+        if (opps.length === 2) {
+          nextSchedule.push(makeMatch(nextW, 'Tier 2 Cup STEP2 グループAI戦 (Bo3)', opps[0].id, opps[1].id, 'Bo3', false));
+        }
+        logs.unshift({
+          week: nextW,
+          year: state.year,
+          message: `🎉 ${pClub.name} が Tier 2 Cup STEP1 を突破！STEP2（3チーム×4組総当たり）へ進出！`,
+          type: 'AWARD',
+        });
+        return {
+          ...state,
+          clubs: nextClubs,
+          schedule: nextSchedule,
+          activeInternational: {
+            ...nextActiveIntl,
+            step: 2,
+            stepLabel: 'STEP 2: 2次グループ (3×4組 Bo3総当たり → 各組上位2チーム突破)',
+            standings: groups4.flatMap((g, idx) =>
+              g.map((c) => ({ clubId: c.id, group: grpLabels[idx], wins: 0, losses: 0, status: 'PLAYING' as const }))
+            ),
+          },
+          currentWeek: nextW,
+          totalTurns: nextTotalTurns,
+          commandsRemainingThisWeek: 2,
+          newsLog: logs,
+        };
+      }
+    }
+
+    if (nextActiveIntl?.name === 'Tier 2 Cup' && nextActiveIntl.step === 2) {
+      nextSchedule = nextSchedule.map((m) =>
+        !m.isCompleted && m.competitionName.includes('Tier 2 Cup STEP2')
+          ? simulateMatchInPlace(m, nextClubs, state, false)
+          : m
+      );
+      const grpDone = nextSchedule.filter((m) => m.competitionName.includes('Tier 2 Cup STEP2') && m.isCompleted);
+      const myGrpName = nextActiveIntl.standings.find((s) => s.clubId === pClub.id)?.group;
+      const myGrpClubs = nextActiveIntl.standings.filter((s) => s.group === myGrpName).map((s) => nextClubs[s.clubId]).filter(Boolean);
+
+      // 3チーム総当たりの勝敗＋セット得失差＋プレステージ順で順位確定（1-1三つ巴対応）
+      const myTable = myGrpClubs.map((c) => {
+        const ms = grpDone.filter((m) => m.homeClubId === c.id || m.awayClubId === c.id);
+        let wins = 0;
+        let losses = 0;
+        let gameDiff = 0;
+        for (const m of ms) {
+          if (m.winnerClubId === c.id) wins += 1;
+          else losses += 1;
+          const myS = m.homeClubId === c.id ? m.homeScore ?? 0 : m.awayScore ?? 0;
+          const opS = m.homeClubId === c.id ? m.awayScore ?? 0 : m.homeScore ?? 0;
+          gameDiff += myS - opS;
+        }
+        return { club: c, wins, losses, gameDiff };
+      }).sort((a, b) => b.wins - a.wins || b.gameDiff - a.gameDiff || b.club.clubPrestige - a.club.clubPrestige);
+
+      const myRank = myTable.findIndex((x) => x.club.id === pClub.id) + 1;
+      if (myRank >= 3 || myRank === 0) {
+        logs.unshift({ week: state.currentWeek, year: state.year, message: `😢 ${pClub.name} は Tier 2 Cup 2次グループ3位で敗退しました。`, type: 'INFO' });
+        return transitionToSplit(state, 3, nextClubs, nextSchedule, nextHistory, nextBonuses, logs);
+      }
+
+      const otherGrpNames = Array.from(new Set(nextActiveIntl.standings.map((s) => s.group))).filter((g) => g !== myGrpName);
+      const top8: Club[] = [myTable[0].club, myTable[1].club];
+      for (const gn of otherGrpNames) {
+        const gClubs = nextActiveIntl.standings.filter((s) => s.group === gn).map((s) => nextClubs[s.clubId]).filter(Boolean);
+        const gRes = makeIntlStandings(gClubs, gn, 2, 2, nextClubs, pClub.id);
+        gRes.filter((e) => e.status === 'QUALIFIED').forEach((e) => {
+          if (nextClubs[e.clubId]) top8.push(nextClubs[e.clubId]);
+        });
+      }
+
+      const b = top8.slice(0, 8);
+      const nextW = state.currentWeek + 1;
+      const ubR1 = [
+        makeMatch(nextW, 'Tier 2 Cup STEP3 UB1 (Bo3)', b[0].id, b[7].id, 'Bo3', false),
+        makeMatch(nextW, 'Tier 2 Cup STEP3 UB2 (Bo3)', b[1].id, b[6].id, 'Bo3', false),
+        makeMatch(nextW, 'Tier 2 Cup STEP3 UB3 (Bo3)', b[2].id, b[5].id, 'Bo3', false),
+        makeMatch(nextW, 'Tier 2 Cup STEP3 UB4 (Bo3)', b[3].id, b[4].id, 'Bo3', false),
+      ];
+      nextSchedule.push(...ubR1);
+      logs.unshift({
+        week: nextW,
+        year: state.year,
+        message: `🏆 ${pClub.name} が Tier 2 Cup 8強ダブルエリミネーション進出！`,
+        type: 'AWARD',
+      });
+      return {
+        ...state,
+        clubs: nextClubs,
+        schedule: nextSchedule,
+        activeInternational: {
+          ...nextActiveIntl,
+          step: 3,
+          stepLabel: 'STEP 3: ファイナル8 ダブルエリミネーション (Bo3 / 決勝Bo5)',
+          standings: b.map((c) => ({ clubId: c.id, group: 'STEP 3 8強DE', wins: 0, losses: 0, status: 'QUALIFIED' as const })),
+        },
+        currentWeek: nextW,
+        totalTurns: nextTotalTurns,
+        commandsRemainingThisWeek: 2,
+        newsLog: logs,
+      };
+    }
+
+    if (nextActiveIntl?.name === 'Tier 2 Cup' && nextActiveIntl.step === 3) {
+      nextSchedule = nextSchedule.map((m) =>
+        !m.isCompleted && m.competitionName.includes('Tier 2 Cup STEP3')
+          ? simulateMatchInPlace(m, nextClubs, state, false)
+          : m
+      );
+      const findT2 = (kw: string) =>
+        nextSchedule.find((m) => m.competitionName.includes('Tier 2 Cup STEP3') && m.competitionName.includes(kw));
+      const loserOf = (m: ScheduledMatch) => (m.winnerClubId === m.homeClubId ? m.awayClubId : m.homeClubId);
+      const hasP = (ms: ScheduledMatch[]) => ms.some((m) => m.homeClubId === pClub.id || m.awayClubId === pClub.id);
+
+      const ub1 = findT2('UB1'), ub2 = findT2('UB2'), ub3 = findT2('UB3'), ub4 = findT2('UB4');
+      if (ub1?.winnerClubId && ub2?.winnerClubId && ub3?.winnerClubId && ub4?.winnerClubId && !findT2('UB準決勝')) {
+        const nextW = state.currentWeek + 1;
+        const r2 = [
+          makeMatch(nextW, 'Tier 2 Cup STEP3 UB準決勝 SF1 (Bo3)', ub1.winnerClubId, ub4.winnerClubId, 'Bo3', false),
+          makeMatch(nextW, 'Tier 2 Cup STEP3 UB準決勝 SF2 (Bo3)', ub2.winnerClubId, ub3.winnerClubId, 'Bo3', false),
+          makeMatch(nextW, 'Tier 2 Cup STEP3 LB R1-1 (Bo3)', loserOf(ub1), loserOf(ub4), 'Bo3', false),
+          makeMatch(nextW, 'Tier 2 Cup STEP3 LB R1-2 (Bo3)', loserOf(ub2), loserOf(ub3), 'Bo3', false),
+        ];
+        nextSchedule.push(...r2);
+        if (hasP(r2)) return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 2 };
+        nextSchedule = nextSchedule.map((m) => (!m.isCompleted && m.competitionName.includes('Tier 2 Cup STEP3') ? simulateMatchInPlace(m, nextClubs, state, false) : m));
+      }
+
+      const ubSf1 = findT2('UB準決勝 SF1'), ubSf2 = findT2('UB準決勝 SF2');
+      const lb1a = findT2('LB R1-1'), lb1b = findT2('LB R1-2');
+      if (ubSf1?.winnerClubId && ubSf2?.winnerClubId && lb1a?.winnerClubId && lb1b?.winnerClubId && !findT2('LB R2-1')) {
+        const nextW = state.currentWeek + 1;
+        const r3 = [
+          makeMatch(nextW, 'Tier 2 Cup STEP3 LB R2-1 (Bo3)', loserOf(ubSf1), lb1b.winnerClubId, 'Bo3', false),
+          makeMatch(nextW, 'Tier 2 Cup STEP3 LB R2-2 (Bo3)', loserOf(ubSf2), lb1a.winnerClubId, 'Bo3', false),
+        ];
+        nextSchedule.push(...r3);
+        if (hasP(r3)) return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 2 };
+        nextSchedule = nextSchedule.map((m) => (!m.isCompleted && m.competitionName.includes('Tier 2 Cup STEP3') ? simulateMatchInPlace(m, nextClubs, state, false) : m));
+      }
+
+      const lbR2a = findT2('LB R2-1'), lbR2b = findT2('LB R2-2');
+      if (ubSf1?.winnerClubId && ubSf2?.winnerClubId && !findT2('UB決勝')) {
+        const nextW = state.currentWeek + 1;
+        const mUbFin = makeMatch(nextW, 'Tier 2 Cup STEP3 UB決勝 (Bo3)', ubSf1.winnerClubId, ubSf2.winnerClubId, 'Bo3', false);
+        nextSchedule.push(mUbFin);
+        if (hasP([mUbFin])) return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 2 };
+        nextSchedule[nextSchedule.length - 1] = simulateMatchInPlace(mUbFin, nextClubs, state, false);
+      }
+
+      if (lbR2a?.winnerClubId && lbR2b?.winnerClubId && !findT2('LB準決勝')) {
+        const nextW = state.currentWeek + 1;
+        const mLbSf = makeMatch(nextW, 'Tier 2 Cup STEP3 LB準決勝 (Bo3)', lbR2a.winnerClubId, lbR2b.winnerClubId, 'Bo3', false);
+        nextSchedule.push(mLbSf);
+        if (hasP([mLbSf])) return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 2 };
+        nextSchedule[nextSchedule.length - 1] = simulateMatchInPlace(mLbSf, nextClubs, state, false);
+      }
+
+      const ubFin = findT2('UB決勝');
+      const lbSf = findT2('LB準決勝');
+      if (ubFin?.winnerClubId && lbSf?.winnerClubId && !findT2('LB決勝')) {
+        const nextW = state.currentWeek + 1;
+        const mLbFin = makeMatch(nextW, 'Tier 2 Cup STEP3 LB決勝 (Bo3)', loserOf(ubFin), lbSf.winnerClubId, 'Bo3', false);
+        nextSchedule.push(mLbFin);
+        if (hasP([mLbFin])) return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 2 };
+        nextSchedule[nextSchedule.length - 1] = simulateMatchInPlace(mLbFin, nextClubs, state, false);
+      }
+
+      const lbFin = findT2('LB決勝');
+      if (ubFin?.winnerClubId && lbFin?.winnerClubId && !findT2('グランドファイナル')) {
+        const nextW = state.currentWeek + 1;
+        const mGf = makeMatch(nextW, 'Tier 2 Cup STEP3 グランドファイナル (Bo5)', ubFin.winnerClubId, lbFin.winnerClubId, 'Bo5', false);
+        nextSchedule.push(mGf);
+        if (hasP([mGf])) return { ...state, clubs: nextClubs, schedule: nextSchedule, currentWeek: nextW, totalTurns: nextTotalTurns, commandsRemainingThisWeek: 2 };
+        nextSchedule[nextSchedule.length - 1] = simulateMatchInPlace(mGf, nextClubs, state, false);
+      }
+
+      const gf = findT2('グランドファイナル');
+      if (gf?.isCompleted && gf.winnerClubId) {
+        const champ = nextClubs[gf.winnerClubId];
+        const runnerUpId = loserOf(gf);
+        const runnerUp = nextClubs[runnerUpId];
+        recordIntlHistory(nextHistory, {
+          id: `hist_${state.year}_Tier2Cup`,
+          year: state.year,
+          name: 'Tier 2 Cup',
+          championClubId: champ?.id ?? gf.winnerClubId,
+          championName: champ?.name ?? '',
+          runnerUpName: runnerUp?.name ?? '',
+          top8ClubIds: nextActiveIntl.standings.slice(0, 8).map((s) => s.clubId),
+        });
+
+        let prize = 6000;
+        let cpBonus = 8;
+        if (gf.winnerClubId === pClub.id) { prize = 25000; cpBonus = 50; }
+        else if (runnerUpId === pClub.id) { prize = 16000; cpBonus = 35; }
+        else if (lbFin && loserOf(lbFin) === pClub.id) { prize = 12000; cpBonus = 25; }
+        else if (lbSf && loserOf(lbSf) === pClub.id) { prize = 10000; cpBonus = 18; }
+        else if ((lbR2a && loserOf(lbR2a) === pClub.id) || (lbR2b && loserOf(lbR2b) === pClub.id)) { prize = 8000; cpBonus = 12; }
+
+        nextClubs[pClub.id] = {
+          ...nextClubs[pClub.id],
+          funds: nextClubs[pClub.id].funds + prize,
+          championshipPoints: nextClubs[pClub.id].championshipPoints + cpBonus,
+          fanPopularity: Math.min(999, nextClubs[pClub.id].fanPopularity + (gf.winnerClubId === pClub.id ? 40 : 20)),
+        };
+        logs.unshift({
+          week: state.currentWeek,
+          year: state.year,
+          message: `💰 Tier 2 Cup 終了（優勝: ${champ?.name ?? ''}）！賞金 +${prize.toLocaleString()} Cr / +${cpBonus} CP を獲得！`,
+          type: 'FINANCE',
+        });
+      }
+      return transitionToSplit(state, 3, nextClubs, nextSchedule, nextHistory, nextBonuses, logs);
     }
 
     if (nextActiveIntl?.name === 'MSI' && nextActiveIntl.step === 1) {
