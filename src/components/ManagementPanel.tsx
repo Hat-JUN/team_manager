@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import { ITEMS } from '@/data/items';
 import {
   FACILITY_DESCRIPTIONS,
   FACILITY_LABELS,
@@ -12,6 +13,7 @@ import {
 import {
   Club,
   FacilityType,
+  ItemId,
   SponsorContract,
   SponsorRank,
   StaffMember,
@@ -32,6 +34,9 @@ interface ManagementPanelProps {
   staffMap: Record<string, StaffMember>;
   availableStaffIds: string[];
   availableSponsorOffers?: SponsorContract[];
+  inventory?: Partial<Record<ItemId, number>>;
+  shopPurchasesThisYear?: Partial<Record<ItemId, number>>;
+  onBuyItem?: (itemId: ItemId) => void;
   onUpgradeFacility: (type: FacilityType) => void;
   onHireStaff: (staffId: string) => void;
   onFireStaff?: (staffId: string) => void;
@@ -83,6 +88,9 @@ export default function ManagementPanel({
   staffMap,
   availableStaffIds,
   availableSponsorOffers,
+  inventory = {},
+  shopPurchasesThisYear = {},
+  onBuyItem,
   onUpgradeFacility,
   onHireStaff,
   onFireStaff,
@@ -153,6 +161,63 @@ export default function ManagementPanel({
               })}
             </div>
           </section>
+      )}
+
+      {/* 1.5 クラブショップ（アイテム購入） */}
+      {mode === 'FACILITY' && onBuyItem && (
+        <section className="space-y-3 pt-2 border-t border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold text-white">🛒 クラブショップ（アイテム購入）</h2>
+            <span className="text-xs text-slate-400">
+              購入したアイテムは「ロスター & 特殊能力」タブでコマンド消費なしで使用できます
+            </span>
+          </div>
+          <div className="grid md:grid-cols-3 gap-3">
+            {ITEMS.map((item) => {
+              const owned = inventory[item.id] ?? 0;
+              const bought = shopPurchasesThisYear[item.id] ?? 0;
+              const limitReached = item.annualLimit !== undefined && bought >= item.annualLimit;
+              const canBuy = item.shopPrice !== undefined && !limitReached && club.funds >= item.shopPrice;
+              return (
+                <div
+                  key={item.id}
+                  className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 flex flex-col justify-between gap-2.5"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-white text-sm">
+                        {item.icon} {item.name}
+                      </span>
+                      <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-amber-300">
+                        所持 {owned}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 leading-relaxed">{item.description}</p>
+                  </div>
+                  {item.shopPrice !== undefined ? (
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/70">
+                      <span className="text-[11px] font-mono text-slate-400">
+                        年間残: {Math.max(0, (item.annualLimit ?? 0) - bought)}/{item.annualLimit}回
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!canBuy}
+                        onClick={() => onBuyItem(item.id)}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        {limitReached ? '年間上限' : `${item.shopPrice.toLocaleString()} Cr 購入`}
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-amber-400/80 font-semibold pt-1 border-t border-slate-800/70">
+                      🏆 国際大会・イベント報酬限定
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {/* 2. スタッフシステム */}

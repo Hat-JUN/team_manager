@@ -249,15 +249,18 @@ export default function MatchModal({
     if (isGame7Blind) {
       const eMap = playerIsHome ? redPicks : bluePicks;
       if (!ROLES.every((r) => Boolean(eMap[r]))) {
-        const auto = runAutoDraft({
-          blueRoster: homeRoster,
-          redRoster: awayRoster,
-          fearlessLockedIds: [],
-          isBlindPickGame7: true,
-          currentPatch,
-        });
-        if (playerIsHome) setRedPicks(auto.redPicks);
-        else setBluePicks(auto.bluePicks);
+        const timer = setTimeout(() => {
+          const auto = runAutoDraft({
+            blueRoster: homeRoster,
+            redRoster: awayRoster,
+            fearlessLockedIds: [],
+            isBlindPickGame7: true,
+            currentPatch,
+          });
+          if (playerIsHome) setRedPicks(auto.redPicks);
+          else setBluePicks(auto.bluePicks);
+        }, 0);
+        return () => clearTimeout(timer);
       }
       return;
     }
@@ -270,7 +273,10 @@ export default function MatchModal({
         const pMap = playerIsHome ? bluePicks : redPicks;
         if (pMap[activePickRole]) {
           const openRole = ROLES.find((r) => !pMap[r]);
-          if (openRole) setActivePickRole(openRole);
+          if (openRole) {
+            const timer = setTimeout(() => setActivePickRole(openRole), 0);
+            return () => clearTimeout(timer);
+          }
         }
       }
       return;

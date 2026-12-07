@@ -2,14 +2,36 @@
 
 import React, { useState } from 'react';
 import { CHAMPION_MAP, getChampionsForRole } from '@/data/champions';
-import { TRAIT_BY_NAME } from '@/data/traits';
-import { getPotentialCap, getStatCap } from '@/engine/weeklyEngine';
-import { Club, Player, Role, StaffMember } from '@/types/game';
+import { ITEMS } from '@/data/items';
+import {
+  BLUE_TRAITS,
+  MAX_BLUE_TRAITS,
+  MAX_GOLD_TRAITS,
+  TRAIT_BY_NAME,
+  TRAIT_EVOLUTION_MAP,
+} from '@/data/traits';
+import {
+  getPotentialCap,
+  getStatCap,
+  GOLD_AWAKEN_MIN_OVR,
+  MAX_SPECIAL_TRAIT_COACHINGS_PER_YEAR,
+} from '@/engine/weeklyEngine';
+import { Club, ItemId, Player, Role, SeasonPhase, StaffMember } from '@/types/game';
 
 interface RosterPanelProps {
   club: Club;
   players: Record<string, Player>;
   staffMap?: Record<string, StaffMember>;
+  currentPhase?: SeasonPhase;
+  traitCoachingsUsed?: number;
+  blueCoachingCost?: number;
+  goldAwakeningCost?: number;
+  inventory?: Partial<Record<ItemId, number>>;
+  onUseItem?: (
+    itemId: ItemId,
+    playerId: string,
+    options?: { traitName?: string; sourceBlueTrait?: string; targetGoldTrait?: string; champId?: string }
+  ) => void;
   onSwapStarter?: (subId: string, targetRole: Role) => void;
   selectedGrindPlayerId: string;
   onSelectGrindPlayer: (playerId: string) => void;
@@ -19,6 +41,8 @@ interface RosterPanelProps {
   onRetainPlayer?: (playerId: string) => void;
   onRenewContract?: (playerId: string, years: number) => void;
   onTeachTrait?: (coachId: string, targetPlayerId: string) => void;
+  onTeachBlueTrait?: (playerId: string, traitName: string) => void;
+  onAwakenGoldTrait?: (playerId: string, sourceBlueTrait: string, targetGoldTrait: string) => void;
   onPromoteAcademyPlayer?: (role: Role) => void;
   onDemoteToAcademy?: (subId: string) => void;
 }
@@ -65,10 +89,24 @@ function getMasteryBadge(rank: string): { label: string; cls: string } {
   }
 }
 
+function getGrowthHint(current: number, cap: number): { icon: string; cls: string; tip: string } {
+  const rem = cap - current;
+  if (rem <= 0) return { icon: 'MAX', cls: 'text-emerald-300 font-bold text-[8px]', tip: '上限到達' };
+  if (rem >= 80) return { icon: '⏫', cls: 'text-cyan-300 text-[9px]', tip: '伸びしろ大（まだ大きく伸びる）' };
+  if (rem >= 30) return { icon: '🔼', cls: 'text-sky-300 text-[9px]', tip: '伸びしろ有' };
+  return { icon: '▫️', cls: 'text-slate-400 text-[9px]', tip: 'もうすぐ上限' };
+}
+
 export default function RosterPanel({
   club,
   players,
   staffMap = {},
+  currentPhase,
+  traitCoachingsUsed = 0,
+  blueCoachingCost = 15000,
+  goldAwakeningCost = 35000,
+  inventory = {},
+  onUseItem,
   onSwapStarter,
   selectedGrindPlayerId,
   onSelectGrindPlayer,
@@ -78,19 +116,50 @@ export default function RosterPanel({
   onRetainPlayer,
   onRenewContract,
   onTeachTrait,
+  onTeachBlueTrait,
+  onAwakenGoldTrait,
   onPromoteAcademyPlayer,
   onDemoteToAcademy,
 }: RosterPanelProps) {
   const [renewYears, setRenewYears] = useState<number>(2);
   const [mobileRole, setMobileRole] = useState<Role>('TOP');
   const [tappedTrait, setTappedTrait] = useState<{ playerId: string; name: string } | null>(null);
+  const [bluePickerPlayerId, setBluePickerPlayerId] = useState<string | null>(null);
+  const [selectedBlueTrait, setSelectedBlueTrait] = useState<string>('');
+  const [awakenPickerPlayerId, setAwakenPickerPlayerId] = useState<string | null>(null);
+  const [selectedAwakenKey, setSelectedAwakenKey] = useState<string>('');
+  const [itemOptionVal, setItemOptionVal] = useState<string>('');
+  const [activeItemModalId, setActiveItemModalId] = useState<ItemId | null>(null);
+  const ownedItems = ITEMS.filter((it) => (inventory[it.id] ?? 0) > 0);
+  const selectedItemTarget = players[selectedGrindPlayerId];
   const teachCoaches = club.staffIds
     .map((id) => staffMap[id])
     .filter((s): s is StaffMember => Boolean(s && s.teachableTrait));
   const renderPlayerCard = (p: Player, label: string, isStarter: boolean) => {
-    const rankBadge = getOvrRankBadge(p.overall);
+    if (!p || !p.stats) return null;
+    const rankBadge = getOvrRankBadge(p.overall ?? 700);
     const isGrindTarget = selectedGrindPlayerId === p.id;
-    const masteryList = Object.values(p.masteries).filter((m) => m.rank !== 'NONE');
+    const masteryList = Object.values(p.masteries ?? {}).filter((m) => m.rank !== 'NONE');
+    const pGoldTraits = p.traits?.goldTraits ?? [];
+    const pBlueTraits = p.traits?.blueTraits ?? [];
+    const pRedTraits = p.traits?.redTraits ?? [];
+    const eligibleBlueTraits = BLUE_TRAITS.filter(
+      (t) =>
+        (!t.targetRoles || t.targetRoles.includes(p.primaryRole)) &&
+        !pBlueTraits.includes(t.name)
+    );
+    const eligibleEvolutions: { source: string; target: string }[] = [];
+    for (const bt of pBlueTraits) {
+      for (const gt of TRAIT_EVOLUTION_MAP[bt] ?? []) {
+        const gDef = TRAIT_BY_NAME[gt];
+        if (
+          !pGoldTraits.includes(gt) &&
+          (!gDef?.targetRoles || gDef.targetRoles.includes(p.primaryRole))
+        ) {
+          eligibleEvolutions.push({ source: bt, target: gt });
+        }
+      }
+    }
 
     return (
       <div
@@ -128,52 +197,78 @@ export default function RosterPanel({
           {/* 基本情報（数値のみ・コンパクト） */}
           <div className="text-[10px] text-slate-400 space-y-0.5 bg-slate-950/60 p-1.5 rounded border border-slate-800/70 font-mono">
             <div className="flex justify-between">
-              <span>{p.age}歳 / {p.potential}({getPotentialCap(p.potential)})</span>
+              <span title={p.isCapRevealed ? '精密査定済み' : '精密査定レポートで開示可能'}>
+                {p.age}歳 /{' '}
+                {p.isCapRevealed ? (
+                  <strong className="text-amber-300">Pot {p.potential}({getPotentialCap(p.potential)})</strong>
+                ) : (
+                  <span className="text-slate-400">Pot ?</span>
+                )}
+              </span>
               <span className={p.fatigue > 60 ? 'text-rose-400 font-bold' : 'text-emerald-300'}>
                 疲{p.fatigue}%
               </span>
             </div>
             <div className="flex justify-between text-slate-300">
-              <span>{p.salaryPerYear.toLocaleString()}Cr</span>
-              <span>残{p.contractYearsLeft}年</span>
+              <span>{(p.salaryPerYear ?? 0).toLocaleString()}Cr</span>
+              <span>残{p.contractYearsLeft ?? 0}年</span>
             </div>
           </div>
 
-          {/* 6能力値（ゲージなし・3x2コンパクト） */}
+          {/* 6能力値（ランク表示 + 伸びしろヒント / 精密査定時は上限表示） */}
           <div className="grid grid-cols-3 gap-1">
             {(['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const).map((k) => {
               const cap = getStatCap(p, k);
               const isCapped = p.stats[k] >= cap;
+              const statRank = getOvrRankBadge(p.stats[k]);
+              const hint = getGrowthHint(p.stats[k], cap);
               return (
                 <div
                   key={k}
-                  title={`上限: ${cap}`}
-                  className="bg-slate-950/80 rounded px-1.5 py-0.5 border border-slate-800/80 flex justify-between items-center text-[10px] font-mono"
+                  title={p.isCapRevealed ? `上限: ${cap}` : hint.tip}
+                  className="bg-slate-950/80 rounded px-1 py-0.5 border border-slate-800/80 flex justify-between items-center text-[10px] font-mono gap-0.5"
                 >
-                  <span className="text-slate-500">{k}</span>
-                  <span className={isCapped ? 'text-emerald-300 font-bold' : 'text-slate-100 font-bold'}>
-                    {p.stats[k]}
-                    <span className="text-[8px] text-slate-500 font-normal">/{cap}</span>
+                  <span className="text-slate-500 text-[9px]">{k}</span>
+                  <span className="flex items-center gap-0.5">
+                    <span className={`px-1 rounded text-[8px] font-bold border ${statRank.cls}`}>
+                      {statRank.label}
+                    </span>
+                    <span className={isCapped ? 'text-emerald-300 font-bold' : 'text-slate-100 font-bold'}>
+                      {p.stats[k]}
+                      {p.isCapRevealed ? (
+                        <span className="text-[8px] text-slate-500 font-normal">/{cap}</span>
+                      ) : (
+                        <span className={`ml-0.5 ${hint.cls}`}>{hint.icon}</span>
+                      )}
+                    </span>
                   </span>
                 </div>
               );
             })}
           </div>
 
-          {/* 特殊能力 */}
+          {/* 特殊能力（所持上限表示） */}
+          <div className="flex items-center justify-between text-[9px] text-slate-400 pt-0.5">
+            <span>特殊能力</span>
+            <span className="font-mono">
+              <span className="text-amber-300">金 {pGoldTraits.length}/{MAX_GOLD_TRAITS}</span>
+              {' · '}
+              <span className="text-sky-300">青 {pBlueTraits.length}/{MAX_BLUE_TRAITS}</span>
+            </span>
+          </div>
           <div className="flex flex-wrap gap-1">
             {[
-              ...p.traits.goldTraits.map((t) => ({
+              ...pGoldTraits.map((t) => ({
                 name: t,
                 icon: '👑',
                 cls: 'bg-amber-500/20 text-amber-300 border-amber-400/50 font-semibold',
               })),
-              ...p.traits.blueTraits.map((t) => ({
+              ...pBlueTraits.map((t) => ({
                 name: t,
                 icon: '🔷',
                 cls: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
               })),
-              ...p.traits.redTraits.map((t) => ({
+              ...pRedTraits.map((t) => ({
                 name: t,
                 icon: '🟥',
                 cls: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
@@ -334,6 +429,107 @@ export default function RosterPanel({
               伝授: {teachCoaches[0].teachableTrait}
             </button>
           )}
+          {currentPhase === 'OFFSEASON' &&
+            traitCoachingsUsed < MAX_SPECIAL_TRAIT_COACHINGS_PER_YEAR &&
+            pBlueTraits.length < MAX_BLUE_TRAITS &&
+            eligibleBlueTraits.length > 0 &&
+            onTeachBlueTrait && (
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (bluePickerPlayerId === p.id) {
+                      setBluePickerPlayerId(null);
+                    } else {
+                      setBluePickerPlayerId(p.id);
+                      setSelectedBlueTrait(eligibleBlueTraits[0].name);
+                    }
+                  }}
+                  className="w-full px-2 py-1 rounded text-[10px] font-medium bg-sky-700 hover:bg-sky-600 text-white cursor-pointer"
+                >
+                  📘 青特指導 (残{MAX_SPECIAL_TRAIT_COACHINGS_PER_YEAR - traitCoachingsUsed}回 / {blueCoachingCost.toLocaleString()}Cr)
+                </button>
+                {bluePickerPlayerId === p.id && (
+                  <div className="flex items-center gap-1">
+                    <select
+                      value={selectedBlueTrait}
+                      onChange={(e) => setSelectedBlueTrait(e.target.value)}
+                      className="flex-1 min-w-0 px-1 py-0.5 rounded text-[10px] bg-slate-950 border border-sky-500/50 text-sky-200"
+                    >
+                      {eligibleBlueTraits.map((t) => (
+                        <option key={t.id} value={t.name}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onTeachBlueTrait(p.id, selectedBlueTrait || eligibleBlueTraits[0].name);
+                        setBluePickerPlayerId(null);
+                      }}
+                      className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500 hover:bg-sky-400 text-slate-950 cursor-pointer shrink-0"
+                    >
+                      習得
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          {eligibleEvolutions.length > 0 &&
+            pGoldTraits.length < MAX_GOLD_TRAITS &&
+            onAwakenGoldTrait && (
+              p.overall >= GOLD_AWAKEN_MIN_OVR ? (
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (eligibleEvolutions.length === 1) {
+                        onAwakenGoldTrait(p.id, eligibleEvolutions[0].source, eligibleEvolutions[0].target);
+                      } else if (awakenPickerPlayerId === p.id) {
+                        setAwakenPickerPlayerId(null);
+                      } else {
+                        setAwakenPickerPlayerId(p.id);
+                        setSelectedAwakenKey(`${eligibleEvolutions[0].source}::${eligibleEvolutions[0].target}`);
+                      }
+                    }}
+                    className="w-full px-2 py-1 rounded text-[10px] font-bold bg-amber-600 hover:bg-amber-500 text-slate-950 cursor-pointer"
+                  >
+                    👑 金特覚醒 ({goldAwakeningCost.toLocaleString()}Cr)
+                  </button>
+                  {awakenPickerPlayerId === p.id && eligibleEvolutions.length > 1 && (
+                    <div className="flex items-center gap-1">
+                      <select
+                        value={selectedAwakenKey}
+                        onChange={(e) => setSelectedAwakenKey(e.target.value)}
+                        className="flex-1 min-w-0 px-1 py-0.5 rounded text-[10px] bg-slate-950 border border-amber-500/50 text-amber-200"
+                      >
+                        {eligibleEvolutions.map((ev) => (
+                          <option key={`${ev.source}::${ev.target}`} value={`${ev.source}::${ev.target}`}>
+                            {ev.source} → {ev.target}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const [src, tgt] = (selectedAwakenKey || `${eligibleEvolutions[0].source}::${eligibleEvolutions[0].target}`).split('::');
+                          onAwakenGoldTrait(p.id, src, tgt);
+                          setAwakenPickerPlayerId(null);
+                        }}
+                        className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer shrink-0"
+                      >
+                        覚醒
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[9px] text-amber-400/70 text-center">
+                  👑 金特覚醒候補あり (OVR {GOLD_AWAKEN_MIN_OVR}〜)
+                </p>
+              )
+            )}
         </div>
       </div>
     );
@@ -344,9 +540,202 @@ export default function RosterPanel({
       <div className="flex flex-wrap items-center justify-between gap-1">
         <h2 className="text-base font-bold text-white">スタメン ロスター (5名)</h2>
         <span className="text-[11px] sm:text-xs text-slate-400">
-          外国人枠: 最大2名 / 緑文字 = 上限到達（特性タップで詳細）
+          外国人枠: 最大2名 / ⏫大 🔼有 ▫️微 MAX限界（精密査定で上限開示）
         </span>
       </div>
+      {onUseItem && (
+        <div className="p-2.5 rounded-xl border border-indigo-500/30 bg-slate-900/90 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-indigo-300">
+              🎒 所持アイテム
+              <span className="ml-2 text-[11px] font-normal text-slate-400">
+                使用対象: <strong className="text-amber-300">{selectedItemTarget?.name ?? '未選択'}</strong>（カードの「特訓対象にする」で切替）
+              </span>
+            </span>
+          </div>
+          {ownedItems.length === 0 ? (
+            <p className="text-[11px] text-slate-500">
+              アイテムを所持していません（施設タブのクラブショップで購入、または国際大会の報酬で獲得できます）。
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {ownedItems.map((it) => {
+                const cnt = inventory[it.id] ?? 0;
+                const needsOption =
+                  it.id === 'BLUE_TRAIT_BOOK' ||
+                  it.id === 'GOLD_AWAKEN_SCROLL' ||
+                  it.id === 'MASTERY_BOOST_BOOK' ||
+                  (it.id === 'MENTAL_MANUAL' && (selectedItemTarget?.traits.redTraits.length ?? 0) > 1);
+                return (
+                  <button
+                    key={it.id}
+                    type="button"
+                    disabled={!selectedItemTarget}
+                    title={it.description}
+                    onClick={() => {
+                      if (!selectedItemTarget) return;
+                      if (!needsOption) {
+                        onUseItem(it.id, selectedItemTarget.id);
+                        setActiveItemModalId(null);
+                      } else if (activeItemModalId === it.id) {
+                        setActiveItemModalId(null);
+                      } else {
+                        setActiveItemModalId(it.id);
+                        setItemOptionVal('');
+                      }
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                      activeItemModalId === it.id
+                        ? 'bg-indigo-500 text-white border-indigo-400'
+                        : 'bg-slate-950 text-slate-200 border-slate-700 hover:border-indigo-400'
+                    }`}
+                  >
+                    {it.icon} {it.name} <span className="text-amber-300 font-mono">×{cnt}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {activeItemModalId && selectedItemTarget && (() => {
+            const p = selectedItemTarget;
+            if (activeItemModalId === 'BLUE_TRAIT_BOOK') {
+              const opts = BLUE_TRAITS.filter(
+                (t) => (!t.targetRoles || t.targetRoles.includes(p.primaryRole)) && !p.traits.blueTraits.includes(t.name)
+              );
+              const val = itemOptionVal || opts[0]?.name || '';
+              return (
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-800 text-xs">
+                  <span className="text-sky-300 font-bold">📘 青特を選択:</span>
+                  <select
+                    value={val}
+                    onChange={(e) => setItemOptionVal(e.target.value)}
+                    className="px-2 py-1 rounded bg-slate-950 border border-sky-500/50 text-sky-200 text-xs"
+                  >
+                    {opts.map((t) => (
+                      <option key={t.id} value={t.name}>{t.name} ({t.timing})</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!val}
+                    onClick={() => {
+                      onUseItem('BLUE_TRAIT_BOOK', p.id, { traitName: val });
+                      setActiveItemModalId(null);
+                    }}
+                    className="px-3 py-1 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs cursor-pointer"
+                  >
+                    使用する
+                  </button>
+                </div>
+              );
+            }
+            if (activeItemModalId === 'GOLD_AWAKEN_SCROLL') {
+              const evs: { source: string; target: string }[] = [];
+              for (const bt of p.traits.blueTraits) {
+                for (const gt of TRAIT_EVOLUTION_MAP[bt] ?? []) {
+                  const gDef = TRAIT_BY_NAME[gt];
+                  if (!p.traits.goldTraits.includes(gt) && (!gDef?.targetRoles || gDef.targetRoles.includes(p.primaryRole))) {
+                    evs.push({ source: bt, target: gt });
+                  }
+                }
+              }
+              const defKey = evs[0] ? `${evs[0].source}::${evs[0].target}` : '';
+              const val = itemOptionVal || defKey;
+              return (
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-800 text-xs">
+                  <span className="text-amber-300 font-bold">👑 覚醒ルートを選択:</span>
+                  {evs.length === 0 ? (
+                    <span className="text-rose-300">進化可能な青特がありません</span>
+                  ) : (
+                    <>
+                      <select
+                        value={val}
+                        onChange={(e) => setItemOptionVal(e.target.value)}
+                        className="px-2 py-1 rounded bg-slate-950 border border-amber-500/50 text-amber-200 text-xs"
+                      >
+                        {evs.map((ev) => (
+                          <option key={`${ev.source}::${ev.target}`} value={`${ev.source}::${ev.target}`}>
+                            {ev.source} → {ev.target}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const [src, tgt] = val.split('::');
+                          onUseItem('GOLD_AWAKEN_SCROLL', p.id, { sourceBlueTrait: src, targetGoldTrait: tgt });
+                          setActiveItemModalId(null);
+                        }}
+                        className="px-3 py-1 rounded bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs cursor-pointer"
+                      >
+                        覚醒する
+                      </button>
+                    </>
+                  )}
+                </div>
+              );
+            }
+            if (activeItemModalId === 'MASTERY_BOOST_BOOK') {
+              const champs = getChampionsForRole(p.primaryRole).filter((c) => (p.masteries[c.id]?.rank ?? 'NONE') !== 'GOD');
+              const val = itemOptionVal || champs[0]?.id || '';
+              return (
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-800 text-xs">
+                  <span className="text-emerald-300 font-bold">🎮 チャンプを選択:</span>
+                  <select
+                    value={val}
+                    onChange={(e) => setItemOptionVal(e.target.value)}
+                    className="px-2 py-1 rounded bg-slate-950 border border-emerald-500/50 text-emerald-200 text-xs"
+                  >
+                    {champs.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!val}
+                    onClick={() => {
+                      onUseItem('MASTERY_BOOST_BOOK', p.id, { champId: val });
+                      setActiveItemModalId(null);
+                    }}
+                    className="px-3 py-1 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs cursor-pointer"
+                  >
+                    熟練度UP
+                  </button>
+                </div>
+              );
+            }
+            if (activeItemModalId === 'MENTAL_MANUAL') {
+              const val = itemOptionVal || p.traits.redTraits[0] || '';
+              return (
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-800 text-xs">
+                  <span className="text-rose-300 font-bold">🧠 消去する赤特:</span>
+                  <select
+                    value={val}
+                    onChange={(e) => setItemOptionVal(e.target.value)}
+                    className="px-2 py-1 rounded bg-slate-950 border border-rose-500/50 text-rose-200 text-xs"
+                  >
+                    {p.traits.redTraits.map((rt) => (
+                      <option key={rt} value={rt}>{rt}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!val}
+                    onClick={() => {
+                      onUseItem('MENTAL_MANUAL', p.id, { traitName: val });
+                      setActiveItemModalId(null);
+                    }}
+                    className="px-3 py-1 rounded bg-rose-500 hover:bg-rose-400 text-white font-bold text-xs cursor-pointer"
+                  >
+                    消去する
+                  </button>
+                </div>
+              );
+            }
+            return null;
+          })()}
+        </div>
+      )}
       {/* スマホ用ロール切替タブ */}
       <div className="md:hidden space-y-2.5">
         <div className="grid grid-cols-5 gap-1">
@@ -416,7 +805,7 @@ export default function RosterPanel({
                     </div>
                     <p className="font-bold text-white text-xs truncate">{ap.name}</p>
                     <p className="text-[10px] text-slate-400">
-                      {ap.age}歳 / Pot <strong className="text-amber-300">{ap.potential}</strong> / {ap.salaryPerYear.toLocaleString()}Cr
+                      {ap.age}歳 / Pot <strong className="text-amber-300">{ap.potential}</strong> / {(ap.salaryPerYear ?? 0).toLocaleString()}Cr
                     </p>
                   </div>
                   {onPromoteAcademyPlayer && (

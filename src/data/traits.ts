@@ -2,6 +2,9 @@ import { Role } from '@/types/game';
 
 export type TraitCategory = 'GOLD' | 'BLUE' | 'RED';
 
+export const MAX_GOLD_TRAITS = 2;
+export const MAX_BLUE_TRAITS = 5;
+
 export interface TraitDefinition {
   id: string;
   name: string;
@@ -12,7 +15,7 @@ export interface TraitDefinition {
 }
 
 /**
- * 金特（レジェンド・固有プレイスタイル／全12種）
+ * 金特（レジェンド・固有プレイスタイル／全16種）
  */
 export const GOLD_TRAITS: TraitDefinition[] = [
   {
@@ -108,10 +111,39 @@ export const GOLD_TRAITS: TraitDefinition[] = [
     timing: 'Turn 5〜6（エルダー・延長戦）',
     description: 'Turn 4終了時点で負けていても、Turn 5以降のチーム戦闘力に +25 の逆転バフ。',
   },
+  {
+    id: 'gold_1v1_king',
+    name: '孤高の1v1王者',
+    category: 'GOLD',
+    targetRoles: ['TOP', 'MID'],
+    timing: 'Turn 1〜2（序盤レーン）',
+    description: '1対1の主導権を完全に掌握し、Turn 1〜2の LAN・MEC 判定に +25。',
+  },
+  {
+    id: 'gold_clutch_god',
+    name: '不屈のクラッチ神',
+    category: 'GOLD',
+    timing: 'BO最終戦・Turn 4以降劣勢時',
+    description: 'BO最終戦や終盤劣勢時に極限の集中力を発揮し、自身の全能力 +22。',
+  },
+  {
+    id: 'gold_draft_wizard',
+    name: 'ドラフトの魔術師',
+    category: 'GOLD',
+    timing: 'ハードフィアレス Game 2以降',
+    description: '広いチャンププールと構成理解で、ハードフィアレス Game 2以降に全能力 +20。',
+  },
+  {
+    id: 'gold_iron_mental',
+    name: '鉄のメンタル',
+    category: 'GOLD',
+    timing: '常時・劣勢時',
+    description: '自身の試合中赤特ペナルティを無効化し、劣勢時の SUR・安定感に +22。',
+  },
 ];
 
 /**
- * 青特（強み・得意戦術・良性格／全18種）
+ * 青特（強み・得意戦術・良性格／全23種）
  */
 export const BLUE_TRAITS: TraitDefinition[] = [
   { id: 'blue_solo_kill', name: 'ソロキル職人', category: 'BLUE', timing: 'Turn 1', description: 'Turn 1の LAN・MEC 判定に +10。' },
@@ -132,6 +164,11 @@ export const BLUE_TRAITS: TraitDefinition[] = [
   { id: 'blue_versatile', name: '多芸多才', category: 'BLUE', timing: '常時', description: 'サブロール起用時の能力低下ペナルティを無効化。' },
   { id: 'blue_giant_killer', name: 'ジャイアントキラー', category: 'BLUE', timing: '格上戦', description: '格上（平均能力差30以上の相手）と戦う時、全能力 +12。' },
   { id: 'blue_stream_star', name: '配信スター', category: 'BLUE', timing: '平日/週次', description: '週次ファン人気上昇量 +20%、広報コマンド効率アップ。' },
+  { id: 'blue_first_blood', name: 'ファーストブラッド職人', category: 'BLUE', timing: 'Turn 1', description: 'Turn 1の序盤攻防・ファーストブラッド判定に +10。' },
+  { id: 'blue_endure_pro', name: '耐えのスペシャリスト', category: 'BLUE', timing: 'Turn 1〜3（劣勢時）', description: '劣勢時でも崩れにくく、Turn 1〜3の SUR と安定感に +12。' },
+  { id: 'blue_clutch_player', name: 'クラッチプレイヤー', category: 'BLUE', timing: 'BO最終戦', description: 'BOシリーズの最終戦（Game 3/5/7）で MEC と集中力に +12。' },
+  { id: 'blue_fearless_adapt', name: 'フィアレス適応○', category: 'BLUE', timing: 'ハードフィアレス Game 3以降', description: 'ハードフィアレス長期戦に強く、Game 3以降で全能力 +10。' },
+  { id: 'blue_synergy_oil', name: '連携の潤滑油', category: 'BLUE', timing: 'Turn 3〜5', description: 'DIVE / PROTECT 構成時、集団戦の連携スコアに +10。' },
 ];
 
 /**
@@ -202,3 +239,23 @@ export const TRAIT_BY_NAME: Record<string, TraitDefinition> = Object.fromEntries
 export const BLUE_TRAIT_NAMES = BLUE_TRAITS.map((t) => t.name);
 export const RED_TRAIT_NAMES = RED_TRAITS.map((t) => t.name);
 export const GOLD_TRAIT_NAMES = GOLD_TRAITS.map((t) => t.name);
+
+/**
+ * 青特 → 金特 進化（覚醒）マップ
+ */
+export const TRAIT_EVOLUTION_MAP: Record<string, string[]> = {
+  ソロキル職人: ['レーンの暴君', '孤高の1v1王者'],
+  ローム巧者: ['神速のガンク王'],
+  集団戦の鬼: ['絶対的キャリー', '奇跡のエンゲージ'],
+  スマイト巧者: ['バロン・スティール神'],
+  '大舞台○': ['大舞台の鬼'],
+  オブジェクト意識: ['帝国の支配者'],
+  視界の魔術師: ['鉄壁の守護神'],
+  サイドプッシュ上手: ['スプリットの鬼神'],
+  レイトスケーラー: ['逆転のシナリオ'],
+  努力の天才: ['不死身の魔王'],
+  クラッチプレイヤー: ['不屈のクラッチ神'],
+  'フィアレス適応○': ['ドラフトの魔術師'],
+  耐えのスペシャリスト: ['鉄のメンタル'],
+  ファーストブラッド職人: ['神速のガンク王', 'レーンの暴君'],
+};

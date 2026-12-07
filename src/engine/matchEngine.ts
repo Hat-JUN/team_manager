@@ -97,10 +97,11 @@ function getSpikeBonus(spike: PowerSpike, turn: number): number {
 }
 
 function hasTrait(p: Player, name: string): boolean {
+  if (!p?.traits) return false;
   return (
-    p.traits.goldTraits.includes(name) ||
-    p.traits.blueTraits.includes(name) ||
-    p.traits.redTraits.includes(name)
+    Boolean(p.traits.goldTraits?.includes(name)) ||
+    Boolean(p.traits.blueTraits?.includes(name)) ||
+    Boolean(p.traits.redTraits?.includes(name))
   );
 }
 
@@ -234,16 +235,22 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
         modifierSum -= 15;
       }
 
-      // アシスタントコーチ & データアナリスト補正
+      // アシスタントコーチ & データアナリスト補正（スタッフレベル連動）
       const clubObj = isBlue ? input.blueClub : input.redClub;
       if (input.staffMap) {
-        const acCount = clubObj.staffIds.filter((id) => input.staffMap?.[id]?.role === 'ASSISTANT_COACH').length;
-        const daCount = clubObj.staffIds.filter((id) => input.staffMap?.[id]?.role === 'DATA_ANALYST').length;
-        if (turn >= 2) modifierSum += acCount * 4;
-        if (isHardFearless) modifierSum += daCount * 4;
+        const acBonus = clubObj.staffIds
+          .map((id) => input.staffMap?.[id])
+          .filter((s) => s?.role === 'ASSISTANT_COACH')
+          .reduce((sum, s) => sum + 2 + Math.max(1, s?.skillLevel ?? 1), 0);
+        const daBonus = clubObj.staffIds
+          .map((id) => input.staffMap?.[id])
+          .filter((s) => s?.role === 'DATA_ANALYST')
+          .reduce((sum, s) => sum + 2 + Math.max(1, s?.skillLevel ?? 1), 0);
+        if (turn >= 2) modifierSum += acBonus;
+        if (isHardFearless) modifierSum += daBonus;
       }
 
-      // === 金特（12種）発動判定 ===
+      // === 金特（16種）発動判定 ===
       if (hasTrait(p, '帝国の支配者') && turn >= 2 && turn <= 4) {
         modifierSum += 20;
         logs.push(`👑 ${p.name} の【帝国の支配者】が発動！中盤オブジェクト戦を完全に支配！`);
@@ -289,8 +296,22 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
         modifierSum += 25;
         logs.push(`👑 ${p.name} の【逆転のシナリオ】が起動！終盤の奇跡へチームを導く！`);
       }
+      if (hasTrait(p, '孤高の1v1王者') && turn <= 2) {
+        modifierSum += 25;
+        if (turn === 1) logs.push(`👑 ${p.name} の【孤高の1v1王者】が発動！対面を圧倒するレーン支配力！`);
+      }
+      if (hasTrait(p, '不屈のクラッチ神') && (isFinalGameOfSeries || (turn >= 4 && isBehind))) {
+        modifierSum += 22;
+        if (turn === 4) logs.push(`👑 ${p.name} が【不屈のクラッチ神】を発動！土壇場で神懸かり的プレイ！`);
+      }
+      if (hasTrait(p, 'ドラフトの魔術師') && isHardFearless && gameNumber >= 2) {
+        modifierSum += 20;
+      }
+      if (hasTrait(p, '鉄のメンタル') && isBehind) {
+        modifierSum += 22;
+      }
 
-      // === 青特（18種） ===
+      // === 青特（23種） ===
       if (hasTrait(p, 'ソロキル職人') && turn === 1) modifierSum += 10;
       if (hasTrait(p, 'ローム巧者') && turn <= 2) modifierSum += 10;
       if (hasTrait(p, '序盤の仕掛け人') && turn <= 2 && (spike === 'EARLY' || spike === 'EARLY_MID')) {
@@ -312,27 +333,36 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
       if (hasTrait(p, 'ジャイアントキラー') && enemyAvgOvr - myAvgOvr >= 30) {
         modifierSum += 12;
       }
+      if (hasTrait(p, 'ファーストブラッド職人') && turn === 1) modifierSum += 10;
+      if (hasTrait(p, '耐えのスペシャリスト') && turn <= 3 && isBehind) modifierSum += 12;
+      if (hasTrait(p, 'クラッチプレイヤー') && isFinalGameOfSeries) modifierSum += 12;
+      if (hasTrait(p, 'フィアレス適応○') && isHardFearless && gameNumber >= 3) modifierSum += 10;
+      if (hasTrait(p, '連携の潤滑油') && turn >= 3 && turn <= 5 && (domArch === 'DIVE' || domArch === 'PROTECT')) {
+        modifierSum += 10;
+      }
 
-      // === 赤特（12種） ===
-      if (hasTrait(p, '大舞台×') && isPlayoffOrInternational) {
-        modifierSum -= 18;
-        if (turn === 1) logs.push(`⚠️ ${p.name} に【大舞台×】が発動…緊張で動きが硬い。`);
-      }
-      if (hasTrait(p, 'ガラスのメンタル') && lostEarly && turn >= 3) {
-        modifierSum -= 15;
-        if (turn === 3) logs.push(`⚠️ ${p.name} の【ガラスのメンタル】が砕け、パフォーマンスが急落！`);
-      }
-      if (hasTrait(p, '前のめり') && turn >= 3 && Math.random() < 0.3) {
-        modifierSum -= 18;
-        logs.push(`⚠️ ${p.name} が【前のめり】な位置取りでキャッチされ孤立デス！`);
-      }
-      if (hasTrait(p, '序盤の無理仕掛け') && turn === 1) modifierSum -= 12;
-      if (hasTrait(p, '視界軽視') && turn >= 3 && turn <= 5) modifierSum -= 14;
-      if (hasTrait(p, 'スロースターター') && turn === 1) modifierSum -= 12;
-      if (hasTrait(p, 'ガス欠') && turn >= 5) modifierSum -= 15;
-      if (hasTrait(p, 'ソロQプレイヤー') && turn >= 3) modifierSum -= 12;
-      if (hasTrait(p, 'チャンププール狭小') && isHardFearless && gameNumber >= 3) {
-        modifierSum -= 12;
+      // === 赤特（12種） ※鉄のメンタル所持時は無効化 ===
+      if (!hasTrait(p, '鉄のメンタル')) {
+        if (hasTrait(p, '大舞台×') && isPlayoffOrInternational) {
+          modifierSum -= 18;
+          if (turn === 1) logs.push(`⚠️ ${p.name} に【大舞台×】が発動…緊張で動きが硬い。`);
+        }
+        if (hasTrait(p, 'ガラスのメンタル') && lostEarly && turn >= 3) {
+          modifierSum -= 15;
+          if (turn === 3) logs.push(`⚠️ ${p.name} の【ガラスのメンタル】が砕け、パフォーマンスが急落！`);
+        }
+        if (hasTrait(p, '前のめり') && turn >= 3 && Math.random() < 0.3) {
+          modifierSum -= 18;
+          logs.push(`⚠️ ${p.name} が【前のめり】な位置取りでキャッチされ孤立デス！`);
+        }
+        if (hasTrait(p, '序盤の無理仕掛け') && turn === 1) modifierSum -= 12;
+        if (hasTrait(p, '視界軽視') && turn >= 3 && turn <= 5) modifierSum -= 14;
+        if (hasTrait(p, 'スロースターター') && turn === 1) modifierSum -= 12;
+        if (hasTrait(p, 'ガス欠') && turn >= 5) modifierSum -= 15;
+        if (hasTrait(p, 'ソロQプレイヤー') && turn >= 3) modifierSum -= 12;
+        if (hasTrait(p, 'チャンププール狭小') && isHardFearless && gameNumber >= 3) {
+          modifierSum -= 12;
+        }
       }
     }
 

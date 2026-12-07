@@ -27,11 +27,15 @@ import {
   advanceWeek,
   applyPostMatchProgression,
   ARCHETYPE_LABELS,
+  awakenGoldTrait,
+  buyClubItem,
   cancelSponsorContract,
   convertPlayerToCoach,
   demoteSubToAcademy,
   executeWeekdayCommand,
   fireStaffMember,
+  getBlueTraitCoachingCost,
+  getGoldAwakeningCost,
   getMaxSponsorSlots,
   getPhaseLabel,
   hasUpperScrimOpponent,
@@ -42,14 +46,17 @@ import {
   retainRetiringPlayer,
   scoutPlayer,
   signPlayerToClub,
+  teachBlueTraitSpecial,
   teachTraitFromCoach,
   upgradeFacility,
+  applyClubItem,
 } from '@/engine/weeklyEngine';
 import { generateInitialWorld } from '@/engine/worldGenerator';
 import {
   Archetype,
   FacilityType,
   GameState,
+  ItemId,
   RegionId,
   Role,
   ScheduledMatch,
@@ -94,20 +101,28 @@ export default function Home() {
     scoreLabel: string;
     isInternational: boolean;
   } | null>(null);
+  const [advanceConfirmModal, setAdvanceConfirmModal] = useState<{
+    hasExpiring: boolean;
+    hasEmptySponsor: boolean;
+    reasons: string[];
+  } | null>(null);
 
   useEffect(() => {
-    try {
-      const saved = loadGameFromLocalStorage();
-      if (saved) {
-        setGameState(saved);
-        const club = saved.clubs?.[saved.playerClubId];
-        if (club?.starterIds?.MID) setSelectedGrindPlayerId(club.starterIds.MID);
+    const timer = setTimeout(() => {
+      try {
+        const saved = loadGameFromLocalStorage();
+        if (saved) {
+          setGameState(saved);
+          const club = saved.clubs?.[saved.playerClubId];
+          if (club?.starterIds?.MID) setSelectedGrindPlayerId(club.starterIds.MID);
+        }
+      } catch (e) {
+        console.error("Failed to load saved game:", e);
+      } finally {
+        setLoaded(true);
       }
-    } catch (e) {
-      console.error("Failed to load saved game:", e);
-    } finally {
-      setLoaded(true);
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   const updateAndSave = (next: GameState, msg?: string) => {
@@ -178,8 +193,7 @@ export default function Home() {
     gameState.currentPhase === 'OFFSEASON' ||
     gameState.currentPhase === 'AWARDS_SETTLEMENT' ||
     gameState.phaseMaxTurns !== undefined;
-  const maxCmdsThisTurn =
-    isNoMatchPhase || gameState.activeInternational?.name === 'Tier 2 Cup' ? 2 : 1;
+  const maxCmdsThisTurn = isNoMatchPhase ? 2 : 1;
   const rawTurnMatches = isNoMatchPhase
     ? []
     : gameState.schedule.filter(
@@ -190,6 +204,15 @@ export default function Home() {
       );
   const thisWeekMatches = rawTurnMatches.slice(0, 1);
   const uncompletedPlayerMatches = thisWeekMatches.filter((m) => !m.isCompleted);
+
+  const maxSponsorSlots = getMaxSponsorSlots(playerClub);
+  const activeSponsorCount = playerClub.sponsors.length;
+  const emptySponsorSlots = Math.max(0, maxSponsorSlots - activeSponsorCount);
+  const sponsorOfferCount = gameState.availableSponsorOffers?.length ?? 0;
+  const expiringRosterPlayers = Object.values(gameState.players).filter(
+    (p) => p.clubId === playerClub.id && !p.retiringThisYear && p.contractYearsLeft <= 1
+  );
+  const expiringCount = expiringRosterPlayers.length;
 
   const handleCommand = (cmd: WeekdayCommandType) => {
     const res = executeWeekdayCommand(
@@ -280,6 +303,34 @@ export default function Home() {
 
   const handleTeachTrait = (coachId: string, targetPlayerId: string) => {
     const res = teachTraitFromCoach(gameState, coachId, targetPlayerId);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleTeachBlueTrait = (playerId: string, traitName: string) => {
+    const res = teachBlueTraitSpecial(gameState, playerId, traitName);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleAwakenGoldTrait = (
+    playerId: string,
+    sourceBlueTrait: string,
+    targetGoldTrait: string
+  ) => {
+    const res = awakenGoldTrait(gameState, playerId, sourceBlueTrait, targetGoldTrait);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleBuyItem = (itemId: ItemId) => {
+    const res = buyClubItem(gameState, itemId);
+    updateAndSave(res.nextState, res.message);
+  };
+
+  const handleUseItem = (
+    itemId: ItemId,
+    playerId: string,
+    options?: { traitName?: string; sourceBlueTrait?: string; targetGoldTrait?: string; champId?: string }
+  ) => {
+    const res = applyClubItem(gameState, itemId, playerId, options);
     updateAndSave(res.nextState, res.message);
   };
 
@@ -503,9 +554,42 @@ export default function Home() {
     setAutoResultData({ match: m, result: res });
   };
 
-  const handleAdvanceWeek = () => {
+  const proceedAdvanceWeek = () => {
+    setAdvanceConfirmModal(null);
     const next = advanceWeek(gameState);
     updateAndSave(next, `第${next.currentWeek}ターン（${getPhaseLabel(next.currentPhase)}）へ進みました。`);
+  };
+
+  const handleAdvanceWeek = () => {
+    const reasons: string[] = [];
+    const isSettlement = gameState.currentPhase === 'AWARDS_SETTLEMENT';
+    const isOffseasonEnd = gameState.currentPhase === 'OFFSEASON' && gameState.currentWeek >= 5;
+
+    const warnExpiring = isSettlement && expiringCount > 0;
+    const warnSponsor = (isSettlement || isOffseasonEnd) && emptySponsorSlots > 0 && sponsorOfferCount > 0;
+
+    if (warnExpiring) {
+      const names = expiringRosterPlayers.map((p) => p.name).join('、');
+      reasons.push(
+        `契約残り1年以下の選手（${names}）がいます。期末決算を終えて次へ進むと契約満了で退団（FA）になります。`
+      );
+    }
+    if (warnSponsor) {
+      reasons.push(
+        `スポンサー契約枠に空きがあります（${activeSponsorCount}/${maxSponsorSlots}社・オファー${sponsorOfferCount}件）。`
+      );
+    }
+
+    if (reasons.length > 0) {
+      setAdvanceConfirmModal({
+        hasExpiring: warnExpiring,
+        hasEmptySponsor: warnSponsor,
+        reasons,
+      });
+      return;
+    }
+
+    proceedAdvanceWeek();
   };
 
   const handleResolveEvent = (choiceId: string) => {
@@ -567,7 +651,7 @@ export default function Home() {
                   playerClub.funds < 0 ? 'text-rose-400' : 'text-amber-300'
                 }`}
               >
-                {playerClub.funds.toLocaleString()} Cr
+                {(playerClub.funds ?? 0).toLocaleString()} Cr
               </p>
             </div>
             {(() => {
@@ -604,6 +688,28 @@ export default function Home() {
               >
                 JSON出力
               </button>
+              <label className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs cursor-pointer">
+                JSON読込
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      try {
+                        handleImportJson(String(reader.result ?? ''));
+                      } catch (err) {
+                        setToastMsg(err instanceof Error ? err.message : 'JSON読み込みに失敗しました。');
+                      }
+                    };
+                    reader.readAsText(file);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
               <button
                 type="button"
                 onClick={handleResetGame}
@@ -664,6 +770,30 @@ export default function Home() {
               }`}
             >
               {t.label}
+              {t.id === 'ROSTER' && expiringCount > 0 && (
+                <span
+                  title={`契約残り1年以下の選手が${expiringCount}名います`}
+                  className={`ml-1.5 inline-flex items-center px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                    activeTab === t.id
+                      ? 'bg-slate-950/20 text-slate-950'
+                      : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
+                  }`}
+                >
+                  残1年 {expiringCount}
+                </span>
+              )}
+              {t.id === 'SPONSOR' && emptySponsorSlots > 0 && (
+                <span
+                  title={`スポンサー枠に空きが${emptySponsorSlots}社あります`}
+                  className={`ml-1.5 inline-flex items-center px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                    activeTab === t.id
+                      ? 'bg-slate-950/20 text-slate-950'
+                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                  }`}
+                >
+                  空{emptySponsorSlots}
+                </span>
+              )}
               {t.id === 'SPONSOR' && hasNewSponsorOffers && (
                 <span
                   aria-label="新規スポンサーあり"
@@ -679,8 +809,53 @@ export default function Home() {
       <main className="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-4">
         {activeTab === 'WEEKLY' && (
           <div className="grid lg:grid-cols-12 gap-4">
-            {/* 左9カラム: スタメン疲労 + パッチ + 試合/ターン進行 + 平日コマンド */}
+            {/* 左9カラム: リマインダー + スタメン疲労 + パッチ + 試合/ターン進行 + 平日コマンド */}
             <div className="lg:col-span-9 space-y-3">
+              {/* スポンサー空き枠 & 契約更新リマインダー */}
+              {(emptySponsorSlots > 0 || expiringCount > 0) && (
+                <div className="flex flex-col sm:flex-row gap-2">
+                  {expiringCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('ROSTER')}
+                      className={`flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
+                        gameState.currentPhase === 'AWARDS_SETTLEMENT'
+                          ? 'bg-rose-950/70 border-rose-500/60 text-rose-200 hover:bg-rose-900/70'
+                          : 'bg-amber-950/40 border-amber-500/40 text-amber-200 hover:bg-amber-950/60'
+                      }`}
+                    >
+                      <span className="truncate">
+                        📝{' '}
+                        {gameState.currentPhase === 'AWARDS_SETTLEMENT'
+                          ? '【期末決算】次へ進むと契約満了で退団: '
+                          : '契約残り1年以下: '}
+                        <strong>
+                          {expiringRosterPlayers
+                            .slice(0, 3)
+                            .map((p) => p.name)
+                            .join('・')}
+                          {expiringCount > 3 ? ` 他${expiringCount - 3}名` : ''}
+                        </strong>
+                      </span>
+                      <span className="shrink-0 font-bold underline">ロスターへ →</span>
+                    </button>
+                  )}
+                  {emptySponsorSlots > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('SPONSOR')}
+                      className="flex-1 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border bg-emerald-950/40 border-emerald-500/40 text-emerald-200 hover:bg-emerald-950/60 text-left text-xs transition-colors cursor-pointer"
+                    >
+                      <span className="truncate">
+                        🤝 スポンサー空き枠あり（{activeSponsorCount}/{maxSponsorSlots}社
+                        {sponsorOfferCount > 0 ? `・オファー${sponsorOfferCount}件` : ''}）
+                      </span>
+                      <span className="shrink-0 font-bold underline">スポンサーへ →</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
               {/* スタメン疲労度サマリー & 現在パッチ */}
               <section className="grid sm:grid-cols-2 gap-2.5">
                 <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5">
@@ -950,6 +1125,12 @@ export default function Home() {
             club={playerClub}
             players={gameState.players}
             staffMap={gameState.staff}
+            currentPhase={gameState.currentPhase}
+            traitCoachingsUsed={gameState.traitCoachingsUsedThisYear ?? 0}
+            blueCoachingCost={getBlueTraitCoachingCost(gameState)}
+            goldAwakeningCost={getGoldAwakeningCost(gameState)}
+            inventory={gameState.inventory}
+            onUseItem={handleUseItem}
             onSwapStarter={handleSwapStarter}
             selectedGrindPlayerId={selectedGrindPlayerId}
             onSelectGrindPlayer={setSelectedGrindPlayerId}
@@ -959,6 +1140,8 @@ export default function Home() {
             onRetainPlayer={handleRetainPlayer}
             onRenewContract={handleRenewContract}
             onTeachTrait={handleTeachTrait}
+            onTeachBlueTrait={handleTeachBlueTrait}
+            onAwakenGoldTrait={handleAwakenGoldTrait}
             onPromoteAcademyPlayer={handlePromoteAcademyPlayer}
             onDemoteToAcademy={handleDemoteToAcademy}
           />
@@ -972,6 +1155,9 @@ export default function Home() {
             staffMap={gameState.staff}
             availableStaffIds={gameState.availableStaffIds}
             availableSponsorOffers={gameState.availableSponsorOffers}
+            inventory={gameState.inventory}
+            shopPurchasesThisYear={gameState.shopPurchasesThisYear}
+            onBuyItem={handleBuyItem}
             onUpgradeFacility={handleUpgradeFacility}
             onHireStaff={handleHireStaff}
             onFireStaff={handleFireStaff}
@@ -988,6 +1174,9 @@ export default function Home() {
             staffMap={gameState.staff}
             availableStaffIds={gameState.availableStaffIds}
             availableSponsorOffers={gameState.availableSponsorOffers}
+            inventory={gameState.inventory}
+            shopPurchasesThisYear={gameState.shopPurchasesThisYear}
+            onBuyItem={handleBuyItem}
             onUpgradeFacility={handleUpgradeFacility}
             onHireStaff={handleHireStaff}
             onFireStaff={handleFireStaff}
@@ -1004,6 +1193,9 @@ export default function Home() {
             staffMap={gameState.staff}
             availableStaffIds={gameState.availableStaffIds}
             availableSponsorOffers={gameState.availableSponsorOffers}
+            inventory={gameState.inventory}
+            shopPurchasesThisYear={gameState.shopPurchasesThisYear}
+            onBuyItem={handleBuyItem}
             onUpgradeFacility={handleUpgradeFacility}
             onHireStaff={handleHireStaff}
             onFireStaff={handleFireStaff}
@@ -1109,6 +1301,66 @@ export default function Home() {
             >
               栄光を胸に次へ進む
             </button>
+          </div>
+        </div>
+      )}
+
+      {advanceConfirmModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="max-w-md w-full rounded-2xl border border-amber-500/50 bg-slate-900 p-5 space-y-4 shadow-2xl">
+            <div className="space-y-1">
+              <p className="text-xs font-bold text-amber-400">⚠️ ターン進行の確認</p>
+              <h3 className="text-base font-extrabold text-white">
+                未対応の更新項目があります
+              </h3>
+            </div>
+            <ul className="space-y-2 text-xs text-slate-200 list-disc pl-4">
+              {advanceConfirmModal.reasons.map((reason, idx) => (
+                <li key={idx} className="leading-relaxed">
+                  {reason}
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setAdvanceConfirmModal(null)}
+                className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold cursor-pointer"
+              >
+                キャンセル
+              </button>
+              {advanceConfirmModal.hasExpiring && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdvanceConfirmModal(null);
+                    handleSelectTab('ROSTER');
+                  }}
+                  className="px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+                >
+                  ロスターを確認する
+                </button>
+              )}
+              {advanceConfirmModal.hasEmptySponsor && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdvanceConfirmModal(null);
+                    handleSelectTab('SPONSOR');
+                  }}
+                  className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer"
+                >
+                  スポンサーを確認する
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={proceedAdvanceWeek}
+                className="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+              >
+                このまま次へ進む
+              </button>
+            </div>
           </div>
         </div>
       )}

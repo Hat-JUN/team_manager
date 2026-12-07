@@ -244,18 +244,24 @@ export function generatePlayer(opts: GeneratePlayerOptions): Player {
     opts.potential ??
     (overall >= 880 ? 'S' : overall >= 800 ? 'A' : overall >= 720 ? 'B' : 'C');
 
-  // 能力別の個別上限（マクロ型・ミクロ型などの個性を持たせる）
-  const baseCap = potential === 'S' ? 960 : potential === 'A' ? 895 : potential === 'B' ? 820 : 750;
+  // 能力別の個別上限（一芸特化＋選手タイプによる凸凹でPot BでもS/SS級の一芸が出うる）
+  const baseCap = potential === 'S' ? 950 : potential === 'A' ? 885 : potential === 'B' ? 820 : 755;
   const archetype = pickRandom(['MACRO', 'MICRO', 'TEAMFIGHT', 'ROAM', 'BALANCED'] as const);
+  const allStatKeys: (keyof PlayerBaseStats)[] = ['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'];
+  const specialtyCount = Math.random() < 0.35 ? 2 : 1;
+  const specialtyKeys = new Set(
+    [...allStatKeys].sort(() => Math.random() - 0.5).slice(0, specialtyCount)
+  );
   const biasFor = (key: keyof PlayerBaseStats): number => {
-    if (archetype === 'MACRO') return key === 'MAC' || key === 'SUR' ? 45 : key === 'MEC' ? -45 : 0;
-    if (archetype === 'MICRO') return key === 'MEC' || key === 'LAN' ? 45 : key === 'MAC' ? -45 : 0;
-    if (archetype === 'TEAMFIGHT') return key === 'TMF' || key === 'SUR' ? 40 : key === 'MOV' ? -35 : 0;
-    if (archetype === 'ROAM') return key === 'MOV' || key === 'MAC' ? 40 : key === 'LAN' ? -35 : 0;
-    return 0;
+    let b = specialtyKeys.has(key) ? randInt(55, 95) : 0;
+    if (archetype === 'MACRO') b += key === 'MAC' || key === 'SUR' ? 40 : key === 'MEC' ? -45 : 0;
+    if (archetype === 'MICRO') b += key === 'MEC' || key === 'LAN' ? 40 : key === 'MAC' ? -45 : 0;
+    if (archetype === 'TEAMFIGHT') b += key === 'TMF' || key === 'SUR' ? 35 : key === 'MOV' ? -35 : 0;
+    if (archetype === 'ROAM') b += key === 'MOV' || key === 'MAC' ? 35 : key === 'LAN' ? -35 : 0;
+    return b;
   };
   const makeCap = (key: keyof PlayerBaseStats) =>
-    Math.max(stats[key], Math.min(999, baseCap + biasFor(key) + randInt(-35, 35)));
+    Math.max(stats[key], Math.min(999, baseCap + biasFor(key) + randInt(-40, 35)));
   const statCaps: PlayerBaseStats = {
     LAN: makeCap('LAN'),
     MEC: makeCap('MEC'),
@@ -797,10 +803,16 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
     version: '2.0.0',
     year: 2027,
     currentWeek: 1,
-    phaseMaxTurns: 5,
+    phaseMaxTurns: clubs[playerClubId]?.tier === 1 ? 3 : 5,
     totalTurns: 1,
     currentPhase: 'OFFSEASON',
     commandsRemainingThisWeek: 2,
+    traitCoachingsUsedThisYear: 0,
+    inventory: {
+      PRECISION_REPORT: 1,
+      RECOVERY_KIT: 1,
+    },
+    shopPurchasesThisYear: {},
     playerClubId,
     playerRegionId: config.playerRegionId,
     clubs,

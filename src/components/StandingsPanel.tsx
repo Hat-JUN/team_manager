@@ -106,11 +106,15 @@ export default function StandingsPanel({
 
   // 現在進行中のフェーズに属するトーナメント試合のみ抽出（終了したら消える）
   const activeBracketMatches = schedule.filter((m) => {
+    if (currentPhase === 'KICKOFF') return m.competitionName.includes('キックオフ');
+    if (currentPhase === 'BLOCK_CUP') return m.competitionName.includes('ブロック杯');
     if (currentPhase === 'SPLIT_1') return m.competitionName.includes('Split 1 プレイオフ');
     if (currentPhase === 'SPLIT_2') return m.competitionName.includes('Split 2 プレイオフ');
     if (currentPhase === 'SPLIT_3') return m.competitionName.includes('Split 3 プレイオフ');
     if (currentPhase === 'SPRING_CLASH') return m.competitionName.includes('Spring Clash');
-    if (currentPhase === 'MSI') return m.competitionName.includes('MSI');
+    if (currentPhase === 'MSI') {
+      return m.competitionName.includes('MSI') || m.competitionName.includes('Tier 2 Cup');
+    }
     if (currentPhase === 'PROMOTION') {
       return (
         m.competitionName.includes('シーズンファイナル') ||
@@ -118,6 +122,7 @@ export default function StandingsPanel({
         m.competitionName.includes('プロモーション')
       );
     }
+    if (currentPhase === 'NATIONS_FESTIVAL') return m.competitionName.includes('Nations Festival');
     if (currentPhase === 'WORLDS') return m.competitionName.includes('Worlds');
     return false;
   });
@@ -140,6 +145,18 @@ export default function StandingsPanel({
   const msiKnockoutMatches = activeBracketMatches.filter((m) =>
     m.competitionName.includes('MSI STEP3')
   );
+  const tier2Step1Matches = activeBracketMatches.filter((m) =>
+    m.competitionName.includes('Tier 2 Cup STEP1')
+  );
+  const tier2Step3Matches = activeBracketMatches.filter((m) =>
+    m.competitionName.includes('Tier 2 Cup STEP3')
+  );
+  const kickoffBracketMatches = activeBracketMatches.filter((m) =>
+    m.competitionName.includes('キックオフ')
+  );
+  const blockCupBracketMatches = activeBracketMatches.filter((m) =>
+    m.competitionName.includes('ブロック杯 STEP2')
+  );
   const worldsStep3Matches = activeBracketMatches.filter((m) =>
     m.competitionName.includes('Worlds STEP3')
   );
@@ -153,6 +170,10 @@ export default function StandingsPanel({
       !m.competitionName.includes('Spring Clash STEP3') &&
       !m.competitionName.includes('Spring Clash 決勝') &&
       !m.competitionName.includes('MSI STEP3') &&
+      !m.competitionName.includes('Tier 2 Cup STEP1') &&
+      !m.competitionName.includes('Tier 2 Cup STEP3') &&
+      !m.competitionName.includes('キックオフ') &&
+      !m.competitionName.includes('ブロック杯 STEP2') &&
       !m.competitionName.includes('Worlds STEP3') &&
       !m.competitionName.includes('Worlds STEP4')
   );
@@ -417,23 +438,28 @@ export default function StandingsPanel({
     const m3 = seasonFinalsMatches.find((m) => m.competitionName.includes('M3'));
     const m4 = seasonFinalsMatches.find((m) => m.competitionName.includes('M4'));
     const m5 = seasonFinalsMatches.find((m) => m.competitionName.includes('M5'));
+    const m6 = seasonFinalsMatches.find((m) => m.competitionName.includes('M6'));
 
     return (
       <div className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-center">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-center">
           <div className="space-y-3">
             <p className="text-[11px] font-mono text-sky-300 font-bold">勝者側1回戦</p>
             {renderBracketBox(m1, 'M1 (#1 vs #4)')}
             {renderBracketBox(m2, 'M2 (#2 vs #3)')}
           </div>
           <div className="space-y-3 md:pl-4 md:border-l-2 md:border-sky-800/70">
-            <p className="text-[11px] font-mono text-amber-300 font-bold">勝者側決勝(M3) / 敗者側(M4)</p>
-            {renderBracketBox(m3, 'M3 勝者側決勝 (勝者は昇格戦へ)')}
+            <p className="text-[11px] font-mono text-amber-300 font-bold">勝者側決勝(M3) / 敗者側1回戦(M4)</p>
+            {renderBracketBox(m3, 'M3 勝者側決勝')}
             {renderBracketBox(m4, 'M4 敗者側1回戦')}
           </div>
-          <div className="space-y-3 md:pl-4 md:border-l-2 md:border-amber-700/70">
-            <p className="text-[11px] font-mono text-emerald-300 font-bold">最終進出決定戦 (M5)</p>
+          <div className="space-y-3 md:pl-4 md:border-l-2 md:border-rose-800/70">
+            <p className="text-[11px] font-mono text-rose-300 font-bold">敗者側決勝 (M5)</p>
             {renderBracketBox(m5, 'M5 (M3敗者 vs M4勝者)')}
+          </div>
+          <div className="space-y-3 md:pl-4 md:border-l-2 md:border-emerald-700/70">
+            <p className="text-[11px] font-mono text-emerald-300 font-bold">決勝 / 昇格戦進出決定 (M6)</p>
+            {renderBracketBox(m6, 'M6 (M3勝者 vs M5勝者)')}
           </div>
         </div>
       </div>
@@ -645,6 +671,201 @@ export default function StandingsPanel({
               </div>
             );
           })()}
+          {tier2Step1Matches.length > 0 && (() => {
+            const ft1 = (tag: string) => tier2Step1Matches.find((m) => m.competitionName.includes(tag));
+            const wb = ft1('WB決勝');
+            const dec = ft1('敗者復活');
+            const q1 = wb?.isCompleted && wb.winnerClubId ? clubs[wb.winnerClubId] : null;
+            const q2 = dec?.isCompleted && dec.winnerClubId ? clubs[dec.winnerClubId] : null;
+            return (
+              <div className="space-y-5">
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-sky-300">▲ Tier 2 Cup STEP1 グループ GSL (Upper Bracket)</p>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
+                    <div className="space-y-2">
+                      <p className="text-[10px] font-mono text-slate-400">1回戦 (Bo3)</p>
+                      {renderBracketBox(ft1('R1-A'), 'R1-A')}
+                      {renderBracketBox(ft1('R1-B'), 'R1-B')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-slate-700">
+                      <p className="text-[10px] font-mono text-amber-300">WB決勝 / 1位通過戦 (Bo3)</p>
+                      {renderBracketBox(wb, 'WB Final')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-emerald-500/60">
+                      <p className="text-[10px] font-mono text-emerald-300 font-bold">STEP2 進出枠</p>
+                      <div className="p-3 rounded-xl bg-slate-950 border border-emerald-500/40 space-y-1.5 text-center">
+                        <div className="text-[11px]">
+                          <span className="text-emerald-400 font-bold mr-1">1位通過:</span>
+                          <span className="text-white font-bold">
+                            {q1 ? `[${q1.shortName}] ${q1.name}` : '未定'}
+                          </span>
+                        </div>
+                        <div className="text-[11px]">
+                          <span className="text-sky-400 font-bold mr-1">2位通過:</span>
+                          <span className="text-white font-bold">
+                            {q2 ? `[${q2.shortName}] ${q2.name}` : '未定'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-3 border-t border-slate-800">
+                  <p className="text-xs font-bold text-rose-300">▼ Tier 2 Cup STEP1 Lower Bracket（敗者復活）</p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
+                    <div className="space-y-2">
+                      <p className="text-[10px] font-mono text-slate-400">LB 1回戦 (Bo3)</p>
+                      {renderBracketBox(ft1('LB1'), 'LB 1回戦')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-rose-700/60">
+                      <p className="text-[10px] font-mono text-amber-300">敗者復活戦 / 2位通過戦 (Bo3)</p>
+                      {renderBracketBox(dec, 'Decider Match')}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+          {[
+            { list: kickoffBracketMatches, title: '国内キックオフ (DE)', champTag: '🏆 KICKOFF CHAMPION' },
+            { list: blockCupBracketMatches, title: '4地域ブロック杯 STEP2 (8強DE)', champTag: '🏆 REGIONAL CUP CHAMPION' },
+          ].map(({ list, title, champTag }) => {
+            if (list.length === 0) return null;
+            const fm = (tag: string) => list.find((m) => m.competitionName.includes(tag));
+            const gf = fm('グランドファイナル');
+            const champ = gf?.isCompleted && gf.winnerClubId ? clubs[gf.winnerClubId] : null;
+            return (
+              <div key={title} className="space-y-5">
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-sky-300">▲ {title} Upper Bracket & グランドファイナル</p>
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
+                    <div className="space-y-2">
+                      <p className="text-[10px] font-mono text-slate-400">UB 準々決勝 (Bo3)</p>
+                      {renderBracketBox(fm('UB1'), 'UB1')}
+                      {renderBracketBox(fm('UB2'), 'UB2')}
+                      {renderBracketBox(fm('UB3'), 'UB3')}
+                      {renderBracketBox(fm('UB4'), 'UB4')}
+                    </div>
+                    <div className="space-y-4 md:pl-3 md:border-l-2 md:border-slate-700">
+                      <p className="text-[10px] font-mono text-slate-400">UB 準決勝 (Bo3)</p>
+                      {renderBracketBox(fm('UB準決勝 SF1'), 'UB SF1')}
+                      {renderBracketBox(fm('UB準決勝 SF2'), 'UB SF2')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-slate-700">
+                      <p className="text-[10px] font-mono text-amber-300">UB 決勝 (Bo3)</p>
+                      {renderBracketBox(fm('UB決勝'), 'UB Final')}
+                    </div>
+                    <div className="space-y-3 md:pl-3 md:border-l-2 md:border-amber-500/60">
+                      <p className="text-[10px] font-mono text-emerald-300 font-bold">グランドファイナル (Bo5)</p>
+                      {renderBracketBox(gf, 'Grand Final')}
+                      <div className="p-3 rounded-xl bg-slate-950 border border-amber-500/40 text-center">
+                        {champ ? (
+                          <>
+                            <span className="text-[10px] text-amber-400 font-bold block">{champTag}</span>
+                            <span className="text-xs font-bold text-white">[{champ.shortName}] {champ.name}</span>
+                          </>
+                        ) : (
+                          <span className="text-[11px] text-slate-500">王者決定待ち</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="space-y-2 pt-3 border-t border-slate-800">
+                  <p className="text-xs font-bold text-rose-300">▼ {title} Lower Bracket</p>
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
+                    <div className="space-y-2">
+                      <p className="text-[10px] font-mono text-slate-400">LB 1回戦 (Bo3)</p>
+                      {renderBracketBox(fm('LB R1-1'), 'LB R1-1')}
+                      {renderBracketBox(fm('LB R1-2'), 'LB R1-2')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-slate-700">
+                      <p className="text-[10px] font-mono text-slate-400">LB 2回戦 (Bo3)</p>
+                      {renderBracketBox(fm('LB R2-1'), 'LB R2-1')}
+                      {renderBracketBox(fm('LB R2-2'), 'LB R2-2')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-slate-700">
+                      <p className="text-[10px] font-mono text-slate-400">LB 準決勝 (Bo3)</p>
+                      {renderBracketBox(fm('LB準決勝'), 'LB SF')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-rose-700/60">
+                      <p className="text-[10px] font-mono text-amber-300">LB 決勝 (Bo3)</p>
+                      {renderBracketBox(fm('LB決勝'), 'LB Final')}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+          {tier2Step3Matches.length > 0 && (() => {
+            const ft3 = (tag: string) => tier2Step3Matches.find((m) => m.competitionName.includes(tag));
+            const gf = ft3('グランドファイナル');
+            const champ = gf?.isCompleted && gf.winnerClubId ? clubs[gf.winnerClubId] : null;
+            return (
+              <div className="space-y-5">
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-sky-300">▲ Tier 2 Cup STEP3 Upper Bracket（勝者側）& グランドファイナル</p>
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
+                    <div className="space-y-2">
+                      <p className="text-[10px] font-mono text-slate-400">UB 準々決勝 (Bo3)</p>
+                      {renderBracketBox(ft3('UB1'), 'UB1')}
+                      {renderBracketBox(ft3('UB2'), 'UB2')}
+                      {renderBracketBox(ft3('UB3'), 'UB3')}
+                      {renderBracketBox(ft3('UB4'), 'UB4')}
+                    </div>
+                    <div className="space-y-4 md:pl-3 md:border-l-2 md:border-slate-700">
+                      <p className="text-[10px] font-mono text-slate-400">UB 準決勝 (Bo3)</p>
+                      {renderBracketBox(ft3('UB準決勝 SF1'), 'UB SF1')}
+                      {renderBracketBox(ft3('UB準決勝 SF2'), 'UB SF2')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-slate-700">
+                      <p className="text-[10px] font-mono text-amber-300">UB 決勝 (Bo3)</p>
+                      {renderBracketBox(ft3('UB決勝'), 'UB Final')}
+                    </div>
+                    <div className="space-y-3 md:pl-3 md:border-l-2 md:border-amber-500/60">
+                      <p className="text-[10px] font-mono text-emerald-300 font-bold">グランドファイナル (Bo5)</p>
+                      {renderBracketBox(gf, 'Grand Final')}
+                      <div className="p-3 rounded-xl bg-slate-950 border border-amber-500/40 text-center">
+                        {champ ? (
+                          <>
+                            <span className="text-[10px] text-amber-400 font-bold block">🏆 TIER 2 CUP CHAMPION</span>
+                            <span className="text-xs font-bold text-white">[{champ.shortName}] {champ.name}</span>
+                          </>
+                        ) : (
+                          <span className="text-[11px] text-slate-500">王者決定待ち</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-3 border-t border-slate-800">
+                  <p className="text-xs font-bold text-rose-300">▼ Tier 2 Cup STEP3 Lower Bracket（敗者側）</p>
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-center">
+                    <div className="space-y-2">
+                      <p className="text-[10px] font-mono text-slate-400">LB 1回戦 (Bo3)</p>
+                      {renderBracketBox(ft3('LB R1-1'), 'LB R1-1')}
+                      {renderBracketBox(ft3('LB R1-2'), 'LB R1-2')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-slate-700">
+                      <p className="text-[10px] font-mono text-slate-400">LB 2回戦 (Bo3)</p>
+                      {renderBracketBox(ft3('LB R2-1'), 'LB R2-1')}
+                      {renderBracketBox(ft3('LB R2-2'), 'LB R2-2')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-slate-700">
+                      <p className="text-[10px] font-mono text-slate-400">LB 準決勝 (Bo3)</p>
+                      {renderBracketBox(ft3('LB準決勝'), 'LB SF')}
+                    </div>
+                    <div className="space-y-2 md:pl-3 md:border-l-2 md:border-rose-700/60">
+                      <p className="text-[10px] font-mono text-amber-300">LB 決勝 (Bo3)</p>
+                      {renderBracketBox(ft3('LB決勝'), 'LB Final')}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
           {worldsStep3Matches.length > 0 && (
             <div className="space-y-2">
               <p className="text-xs font-bold text-sky-300">⚔️ Worlds STEP 3: 2段階ステップラダー (Bo5)</p>
@@ -819,6 +1040,7 @@ export default function StandingsPanel({
 
               <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1.5 text-slate-300">
                 <p className="font-bold text-amber-300">🌍 四大国際大会・昇降格ルール</p>
+                <p>• <strong>国内キックオフ & 4地域ブロック杯</strong>: Tier 1開幕の地域DE戦。メジャー上位3＋マイナー上位2の計10チームで4地域ブロック杯（DE）を開催。</p>
                 <p>• <strong>Spring Clash (12T)</strong>: Split 1各地域王者が出場。上位地域にMSIプレイイン免除権。</p>
                 <p>• <strong>MSI (18T)</strong>: プレイイン → 16Tスイス(3勝突破/3敗敗退) → 8Tダブルエリミ(Bo5・HF)。上位地域にWorlds追加枠。</p>
                 <p>• <strong>プロモーションシリーズ</strong>: Tier 2/3シーズンファイナル勝者 vs 上位Tier最下位のBo5入れ替え戦。</p>

@@ -1,5 +1,12 @@
 import { getChampionsForRole } from '@/data/champions';
+import { ITEM_BY_ID } from '@/data/items';
 import { REGIONS } from '@/data/regions';
+import {
+  MAX_BLUE_TRAITS,
+  MAX_GOLD_TRAITS,
+  TRAIT_BY_NAME,
+  TRAIT_EVOLUTION_MAP,
+} from '@/data/traits';
 import { rollTurnEvent } from '@/engine/eventEngine';
 import { clampFanPopularity, getFanRankInfo } from '@/engine/fanSystem';
 import { simulateSeries } from '@/engine/matchEngine';
@@ -18,6 +25,7 @@ import {
   FacilityLevels,
   FacilityType,
   GameState,
+  ItemId,
   Player,
   PotentialRank,
   Role,
@@ -67,6 +75,8 @@ export function getPhaseForWeek(week: number): SeasonPhase {
 export function getPhaseLabel(phase: SeasonPhase): string {
   const map: Record<SeasonPhase, string> = {
     OFFSEASON: 'オフシーズン・ストーブリーグ',
+    KICKOFF: '国内キックオフ (DE)',
+    BLOCK_CUP: '4地域ブロック国際大会',
     SPLIT_1: 'Split 1（Winter）',
     SPRING_CLASH: '春国際大会『Spring Clash』',
     SPLIT_2: 'Split 2（Spring）',
@@ -254,9 +264,11 @@ export function executeWeekdayCommand(
   }
 
   const club = state.clubs[state.playerClubId];
-  const rosterIds = [...ROLES.map((r) => club.starterIds[r]), ...club.subIds];
   const nextPlayers = { ...state.players };
-  let nextClub = { ...club };
+  const rosterIds = [...ROLES.map((r) => club.starterIds[r]), ...club.subIds].filter((id) =>
+    Boolean(id && nextPlayers[id]?.stats)
+  );
+  const nextClub = { ...club };
   let summary = '';
 
   const practiceMult = 1 + (club.facilities.PRACTICE_ROOM - 1) * (1.2 / 7);
@@ -265,42 +277,57 @@ export function executeWeekdayCommand(
   const mediaMult = 1 + (club.facilities.MEDIA_STUDIO - 1) * (0.8 / 7);
   const regionScale = getRegionCommandScale(state.playerRegionId);
 
-  const coachLanes = new Set(
-    club.staffIds
-      .map((id) => state.staff[id])
-      .filter((s) => s && s.role === 'POSITION_COACH' && s.assignedLane)
-      .map((s) => s.assignedLane!)
-  );
-  const hasTrainer = club.staffIds.some((id) => state.staff[id]?.role === 'TRAINER');
+  const coachLevelByLane = new Map<Role, number>();
+  for (const id of club.staffIds) {
+    const s = state.staff[id];
+    if (s && s.role === 'POSITION_COACH' && s.assignedLane) {
+      const prev = coachLevelByLane.get(s.assignedLane) ?? 0;
+      if (s.skillLevel > prev) coachLevelByLane.set(s.assignedLane, s.skillLevel);
+    }
+  }
+  const maxTrainerLevel = club.staffIds
+    .map((id) => state.staff[id])
+    .filter((s) => s?.role === 'TRAINER')
+    .reduce((max, s) => Math.max(max, s?.skillLevel ?? 1), 0);
 
   const applyStatGain = (
     p: Player,
     keys: (keyof Player['stats'])[],
     baseAmount: number
   ): Player => {
+    if (!p) return p;
     const ageFactor = getAgeGrowthFactor(p.age);
     const youngBonus = p.age <= 19 ? academyMult : 1.0;
-    const coachBonus = coachLanes.has(p.primaryRole) ? 1.25 : 1.0;
-    const traitBonus = p.traits.blueTraits.includes('努力の天才')
+    const laneCoachLv = coachLevelByLane.get(p.primaryRole) ?? 0;
+    const coachBonus = laneCoachLv > 0 ? 1 + laneCoachLv * 0.08 : 1.0;
+    const traitBonus = p.traits?.blueTraits?.includes('努力の天才')
       ? 1.2
-      : p.traits.redTraits.includes('練習嫌い')
+      : p.traits?.redTraits?.includes('練習嫌い')
       ? 0.75
       : 1.0;
 
     const rawMult = practiceMult * ageFactor * youngBonus * coachBonus * traitBonus * regionScale;
     const totalMult = Math.min(1.85, rawMult);
     const nextStats = { ...p.stats };
+    const nextProgress = { ...(p.statProgress ?? {}) };
     for (const k of keys) {
       const cap = getStatCap(p, k);
+      if (nextStats[k] >= cap) {
+        nextProgress[k] = 0;
+        continue;
+      }
       const rawGain = baseAmount * totalMult * 0.65;
-      const gain = Math.floor(rawGain) + (Math.random() < rawGain - Math.floor(rawGain) ? 1 : 0);
+      const accumulated = (nextProgress[k] ?? 0) + rawGain;
+      const gain = Math.floor(accumulated);
       if (gain > 0) {
         nextStats[k] = Math.min(cap, nextStats[k] + gain);
       }
+      nextProgress[k] = nextStats[k] >= cap ? 0 : Number((accumulated - gain).toFixed(4));
     }
     return {
       ...p,
       stats: nextStats,
+      statProgress: nextProgress,
       overall: calcOverall(nextStats),
     };
   };
@@ -353,7 +380,13 @@ export function executeWeekdayCommand(
     }
     summary = '🔥 格上クラブとの特訓スクリムを実施！全4能力が成長しました（-1,000 Cr / 疲労+28）。';
   } else if (command === 'INDIVIDUAL_DRILL') {
-    const pid = targetPlayerId && nextPlayers[targetPlayerId] ? targetPlayerId : club.starterIds.MID;
+    const pid =
+      (targetPlayerId && nextPlayers[targetPlayerId] ? targetPlayerId : undefined) ??
+      (club.starterIds.MID && nextPlayers[club.starterIds.MID] ? club.starterIds.MID : undefined) ??
+      rosterIds[0];
+    if (!pid || !nextPlayers[pid]) {
+      return { nextState: state, message: '特訓対象の選手が見つかりません。', success: false };
+    }
     let p = applyStatGain(nextPlayers[pid], ['LAN', 'MEC', 'MOV'], 4);
     p = { ...p, fatigue: Math.min(100, p.fatigue + 18) };
     nextPlayers[pid] = p;
@@ -385,7 +418,13 @@ export function executeWeekdayCommand(
     }
     summary = `📐 戦術スタイル特訓【${info.name}】を実施！戦術練度が ${currentMastery}% → ${nextMastery}% に上昇し、全選手の ${info.focusLabel} が成長しました。`;
   } else if (command === 'CHAMPION_GRIND') {
-    const pid = targetPlayerId && nextPlayers[targetPlayerId] ? targetPlayerId : club.starterIds.MID;
+    const pid =
+      (targetPlayerId && nextPlayers[targetPlayerId] ? targetPlayerId : undefined) ??
+      (club.starterIds.MID && nextPlayers[club.starterIds.MID] ? club.starterIds.MID : undefined) ??
+      rosterIds[0];
+    if (!pid || !nextPlayers[pid]) {
+      return { nextState: state, message: '特訓対象の選手が見つかりません。', success: false };
+    }
     const p = { ...nextPlayers[pid] };
     const roleChamps = getChampionsForRole(p.primaryRole);
     const targetChamp =
@@ -419,18 +458,20 @@ export function executeWeekdayCommand(
     summary = `${p.name} が ${targetChamp.name} の特訓を行いました。${evolvedMsg}`;
   } else if (command === 'MENTAL_CARE') {
     const mentalLv = club.facilities.MENTAL_TRAINING;
-    const clearChance = (0.1 + (mentalLv - 1) * 0.06) * (hasTrainer ? 2 : 1);
+    const trainerMult = maxTrainerLevel > 0 ? 1.4 + maxTrainerLevel * 0.25 : 1.0;
+    const clearChance = (0.1 + (mentalLv - 1) * 0.06) * trainerMult;
     const clearedLogs: string[] = [];
 
     for (const pid of rosterIds) {
       const p = { ...nextPlayers[pid] };
       p.fatigue = Math.max(0, p.fatigue - 38);
       p.condition = p.condition === 'SLUMP' || p.condition === 'BAD' ? 'NORMAL' : 'GOOD';
-      if (p.traits.redTraits.length > 0 && Math.random() < clearChance) {
-        const removed = p.traits.redTraits[0];
+      if ((p.traits?.redTraits?.length ?? 0) > 0 && Math.random() < clearChance) {
+        const removed = p.traits!.redTraits[0];
         p.traits = {
-          ...p.traits,
-          redTraits: p.traits.redTraits.slice(1),
+          goldTraits: p.traits?.goldTraits ?? [],
+          blueTraits: p.traits?.blueTraits ?? [],
+          redTraits: p.traits!.redTraits.slice(1),
         };
         clearedLogs.push(`${p.name} が赤特【${removed}】を克服！`);
       }
@@ -441,7 +482,7 @@ export function executeWeekdayCommand(
       (clearedLogs.length > 0 ? ` ${clearedLogs.join(' ')}` : '');
   } else if (command === 'STREAM_PR') {
     const hasStreamStar = rosterIds.some((id) =>
-      nextPlayers[id].traits.blueTraits.includes('配信スター')
+      nextPlayers[id]?.traits?.blueTraits?.includes('配信スター')
     );
     const popGain = Math.round((8 + (hasStreamStar ? 4 : 0)) * mediaMult * regionScale);
     nextClub.fanPopularity = clampFanPopularity(nextClub, nextClub.fanPopularity + popGain);
@@ -855,7 +896,7 @@ export function cancelSponsorContract(
  * 週次進行（週末試合の消化・財務処理・疲労＆体調・第52週決算）
  */
 export function advanceWeek(state: GameState): GameState {
-  let nextState = { ...state };
+  const nextState = { ...state };
   const nextClubs = { ...state.clubs };
   const nextPlayers = { ...state.players };
   const nextSchedule = [...state.schedule];
@@ -989,17 +1030,19 @@ export function advanceWeek(state: GameState): GameState {
 
   // 2. プレイヤークラブのコンディション・広報・スポンサー精算（給与/分配金はSplit終了時に案B一括精算）
   const pClub = { ...nextClubs[state.playerClubId] };
-  const rosterIds = [...ROLES.map((r) => pClub.starterIds[r]), ...pClub.subIds];
+  const rosterIds = [...ROLES.map((r) => pClub.starterIds[r]), ...pClub.subIds].filter((id) =>
+    Boolean(id && nextPlayers[id]?.stats)
+  );
 
   // 通訳・広報マネージャーによる人気UP & 炎上体質イベント
   const hasPrInterpreter = pClub.staffIds.some((id) => state.staff[id]?.role === 'PR_INTERPRETER');
   if (hasPrInterpreter) {
     pClub.fanPopularity = Math.min(999, pClub.fanPopularity + 2);
   }
-  const hasMoodMaker = rosterIds.some((id) => nextPlayers[id]?.traits.blueTraits.includes('ムードメーカー'));
+  const hasMoodMaker = rosterIds.some((id) => nextPlayers[id]?.traits?.blueTraits?.includes('ムードメーカー'));
   for (const pid of rosterIds) {
     const pl = nextPlayers[pid];
-    if (pl?.traits.redTraits.includes('炎上体質') && Math.random() < 0.05) {
+    if (pl?.traits?.redTraits?.includes('炎上体質') && Math.random() < 0.05) {
       const drop = 20;
       pClub.fanPopularity = Math.max(0, pClub.fanPopularity - drop);
       logs.unshift({
@@ -1020,7 +1063,7 @@ export function advanceWeek(state: GameState): GameState {
     const p = { ...nextPlayers[pid] };
     p.fatigue = Math.max(0, p.fatigue - Math.round(10 * (2 - medFactor)));
     if (p.importPenaltyWeeks > 0) p.importPenaltyWeeks -= 1;
-    if (p.fatigue > 80 || (p.fatigue > 50 && p.traits.redTraits.includes('スランプ体質') && !hasMoodMaker)) {
+    if (p.fatigue > 80 || (p.fatigue > 50 && p.traits?.redTraits?.includes('スランプ体質') && !hasMoodMaker)) {
       p.condition = 'SLUMP';
     } else if (p.fatigue > 60 && !hasMoodMaker) {
       p.condition = 'BAD';
@@ -1459,21 +1502,31 @@ export function teachTraitFromCoach(
   }
 
   const trait = coach.teachableTrait;
+  const traitDef = TRAIT_BY_NAME[trait];
+  const isGoldTrait = traitDef?.category === 'GOLD';
   const isGold = target.traits.goldTraits.includes(trait);
   const isBlue = target.traits.blueTraits.includes(trait);
   if (isGold || isBlue) {
     return { nextState: state, message: `${target.name} はすでに【${trait}】を習得済みです。`, success: false };
   }
 
+  if (isGoldTrait && target.traits.goldTraits.length >= MAX_GOLD_TRAITS) {
+    return { nextState: state, message: `${target.name} の金特所持上限（最大${MAX_GOLD_TRAITS}個）に達しています。`, success: false };
+  }
+  if (!isGoldTrait && target.traits.blueTraits.length >= MAX_BLUE_TRAITS) {
+    return { nextState: state, message: `${target.name} の青特所持上限（最大${MAX_BLUE_TRAITS}個）に達しています。`, success: false };
+  }
+
   const nextTarget: Player = {
     ...target,
     traits: {
       ...target.traits,
-      blueTraits: [...target.traits.blueTraits, trait],
+      goldTraits: isGoldTrait ? [...target.traits.goldTraits, trait] : target.traits.goldTraits,
+      blueTraits: isGoldTrait ? target.traits.blueTraits : [...target.traits.blueTraits, trait],
     },
   };
 
-  const msg = `✨ 特殊能力伝授！${coach.name} から ${target.name} へ【${trait}】が継承されました！`;
+  const msg = `✨ 特殊能力伝授！${coach.name} から ${target.name} へ${isGoldTrait ? '金特' : '青特'}【${trait}】が継承されました！`;
 
   return {
     success: true,
@@ -1482,6 +1535,156 @@ export function teachTraitFromCoach(
       ...state,
       commandsRemainingThisWeek: state.commandsRemainingThisWeek - 1,
       players: { ...state.players, [target.id]: nextTarget },
+      newsLog: [
+        { week: state.currentWeek, year: state.year, message: msg, type: 'AWARD' },
+        ...state.newsLog,
+      ],
+    },
+  };
+}
+
+export const MAX_SPECIAL_TRAIT_COACHINGS_PER_YEAR = 2;
+export const GOLD_AWAKEN_MIN_OVR = 780;
+
+export function getBlueTraitCoachingCost(state: GameState): number {
+  const club = state.clubs[state.playerClubId];
+  const maxCoachLv = club.staffIds
+    .map((id) => state.staff[id])
+    .filter((s) => s?.role === 'POSITION_COACH')
+    .reduce((max, s) => Math.max(max, s?.skillLevel ?? 1), 0);
+  const practiceDiscount = Math.max(0, club.facilities.PRACTICE_ROOM - 1) * 500;
+  return Math.max(6000, 15000 - maxCoachLv * 1500 - practiceDiscount);
+}
+
+export function getGoldAwakeningCost(state: GameState): number {
+  const club = state.clubs[state.playerClubId];
+  const maxCoachLv = club.staffIds
+    .map((id) => state.staff[id])
+    .filter((s) => s?.role === 'POSITION_COACH' || s?.role === 'ASSISTANT_COACH')
+    .reduce((max, s) => Math.max(max, s?.skillLevel ?? 1), 0);
+  return Math.max(18000, 35000 - maxCoachLv * 2500);
+}
+
+/**
+ * オフシーズン特別指導で青特を1つ習得する（平日コマンド消費なし・年2回まで）
+ */
+export function teachBlueTraitSpecial(
+  state: GameState,
+  playerId: string,
+  traitName: string
+): { nextState: GameState; message: string; success: boolean } {
+  if (state.currentPhase !== 'OFFSEASON') {
+    return { nextState: state, message: '特別指導による青特習得はオフシーズン（ストーブリーグ）限定です。', success: false };
+  }
+  const used = state.traitCoachingsUsedThisYear ?? 0;
+  if (used >= MAX_SPECIAL_TRAIT_COACHINGS_PER_YEAR) {
+    return { nextState: state, message: `今年の特別指導枠（年${MAX_SPECIAL_TRAIT_COACHINGS_PER_YEAR}回）は使い切りました。`, success: false };
+  }
+
+  const club = state.clubs[state.playerClubId];
+  const target = state.players[playerId];
+  const def = TRAIT_BY_NAME[traitName];
+  if (!target || target.clubId !== club.id || !def || def.category !== 'BLUE') {
+    return { nextState: state, message: '対象の選手または青特が見つかりません。', success: false };
+  }
+  if (def.targetRoles && !def.targetRoles.includes(target.primaryRole)) {
+    return { nextState: state, message: `${target.name}（${target.primaryRole}）はこの青特の対象外です。`, success: false };
+  }
+  if (target.traits.blueTraits.includes(traitName)) {
+    return { nextState: state, message: `${target.name} はすでに【${traitName}】を所持しています。`, success: false };
+  }
+  if (target.traits.blueTraits.length >= MAX_BLUE_TRAITS) {
+    return { nextState: state, message: `${target.name} の青特所持上限（最大${MAX_BLUE_TRAITS}個）に達しています。`, success: false };
+  }
+
+  const cost = getBlueTraitCoachingCost(state);
+  if (club.funds < cost) {
+    return { nextState: state, message: `特別指導の費用（${cost.toLocaleString()} Cr）が不足しています。`, success: false };
+  }
+
+  const nextClub: Club = { ...club, funds: club.funds - cost };
+  const nextPlayer: Player = {
+    ...target,
+    traits: {
+      ...target.traits,
+      blueTraits: [...target.traits.blueTraits, traitName],
+    },
+  };
+  const msg = `📘 特別指導！${target.name} が青特【${traitName}】を習得しました（-${cost.toLocaleString()} Cr）。`;
+
+  return {
+    success: true,
+    message: msg,
+    nextState: {
+      ...state,
+      traitCoachingsUsedThisYear: used + 1,
+      clubs: { ...state.clubs, [club.id]: nextClub },
+      players: { ...state.players, [target.id]: nextPlayer },
+      newsLog: [
+        { week: state.currentWeek, year: state.year, message: msg, type: 'INFO' },
+        ...state.newsLog,
+      ],
+    },
+  };
+}
+
+/**
+ * 青特を上位の金特へ覚醒（進化）させる（平日コマンド消費なし・OVR 780以上）
+ */
+export function awakenGoldTrait(
+  state: GameState,
+  playerId: string,
+  sourceBlueTrait: string,
+  targetGoldTrait: string
+): { nextState: GameState; message: string; success: boolean } {
+  const club = state.clubs[state.playerClubId];
+  const target = state.players[playerId];
+  const goldDef = TRAIT_BY_NAME[targetGoldTrait];
+  if (!target || target.clubId !== club.id || !goldDef || goldDef.category !== 'GOLD') {
+    return { nextState: state, message: '対象の選手または金特が見つかりません。', success: false };
+  }
+  if (target.overall < GOLD_AWAKEN_MIN_OVR) {
+    return { nextState: state, message: `金特覚醒には OVR ${GOLD_AWAKEN_MIN_OVR} 以上が必要です（現在 ${target.overall}）。`, success: false };
+  }
+  if (!target.traits.blueTraits.includes(sourceBlueTrait)) {
+    return { nextState: state, message: `${target.name} は前提青特【${sourceBlueTrait}】を所持していません。`, success: false };
+  }
+  if (!TRAIT_EVOLUTION_MAP[sourceBlueTrait]?.includes(targetGoldTrait)) {
+    return { nextState: state, message: `【${sourceBlueTrait}】から【${targetGoldTrait}】への覚醒ルートはありません。`, success: false };
+  }
+  if (goldDef.targetRoles && !goldDef.targetRoles.includes(target.primaryRole)) {
+    return { nextState: state, message: `${target.name}（${target.primaryRole}）は【${targetGoldTrait}】の対象外ロールです。`, success: false };
+  }
+  if (target.traits.goldTraits.includes(targetGoldTrait)) {
+    return { nextState: state, message: `${target.name} はすでに金特【${targetGoldTrait}】を所持しています。`, success: false };
+  }
+  if (target.traits.goldTraits.length >= MAX_GOLD_TRAITS) {
+    return { nextState: state, message: `${target.name} の金特所持上限（最大${MAX_GOLD_TRAITS}個）に達しています。`, success: false };
+  }
+
+  const cost = getGoldAwakeningCost(state);
+  if (club.funds < cost) {
+    return { nextState: state, message: `金特覚醒の費用（${cost.toLocaleString()} Cr）が不足しています。`, success: false };
+  }
+
+  const nextClub: Club = { ...club, funds: club.funds - cost };
+  const nextPlayer: Player = {
+    ...target,
+    traits: {
+      ...target.traits,
+      blueTraits: target.traits.blueTraits.filter((t) => t !== sourceBlueTrait),
+      goldTraits: [...target.traits.goldTraits, targetGoldTrait],
+    },
+  };
+  const msg = `👑 金特覚醒！${target.name} の【${sourceBlueTrait}】が金特【${targetGoldTrait}】へ進化しました！（-${cost.toLocaleString()} Cr）`;
+
+  return {
+    success: true,
+    message: msg,
+    nextState: {
+      ...state,
+      clubs: { ...state.clubs, [club.id]: nextClub },
+      players: { ...state.players, [target.id]: nextPlayer },
       newsLog: [
         { week: state.currentWeek, year: state.year, message: msg, type: 'AWARD' },
         ...state.newsLog,
@@ -1769,6 +1972,209 @@ export function demoteSubToAcademy(
       clubs: { ...state.clubs, [club.id]: nextClub },
       newsLog: [
         { week: state.currentWeek, year: state.year, message: msg, type: 'INFO' },
+        ...state.newsLog,
+      ],
+    },
+  };
+}
+
+/**
+ * クラブショップでアイテムを購入する
+ */
+export function buyClubItem(
+  state: GameState,
+  itemId: ItemId
+): { nextState: GameState; message: string; success: boolean } {
+  const def = ITEM_BY_ID[itemId];
+  if (!def || def.shopPrice === undefined) {
+    return { nextState: state, message: 'このアイテムはショップで購入できません（大会・イベント限定）。', success: false };
+  }
+  const club = state.clubs[state.playerClubId];
+  const bought = state.shopPurchasesThisYear?.[itemId] ?? 0;
+  if (def.annualLimit !== undefined && bought >= def.annualLimit) {
+    return { nextState: state, message: `${def.name} の年間購入上限（${def.annualLimit}回）に達しています。`, success: false };
+  }
+  if (club.funds < def.shopPrice) {
+    return { nextState: state, message: `資金が不足しています（必要: ${def.shopPrice.toLocaleString()} Cr）。`, success: false };
+  }
+
+  const nextClub: Club = { ...club, funds: club.funds - def.shopPrice };
+  const nextInv = { ...(state.inventory ?? {}), [itemId]: (state.inventory?.[itemId] ?? 0) + 1 };
+  const nextBought = { ...(state.shopPurchasesThisYear ?? {}), [itemId]: bought + 1 };
+  const msg = `🛒 ${def.icon} ${def.name} を購入しました（-${def.shopPrice.toLocaleString()} Cr）。`;
+
+  return {
+    success: true,
+    message: msg,
+    nextState: {
+      ...state,
+      clubs: { ...state.clubs, [club.id]: nextClub },
+      inventory: nextInv,
+      shopPurchasesThisYear: nextBought,
+      newsLog: [
+        { week: state.currentWeek, year: state.year, message: msg, type: 'FINANCE' },
+        ...state.newsLog,
+      ],
+    },
+  };
+}
+
+/**
+ * 所持アイテムを選手に使用する（平日コマンド消費なし）
+ */
+export function applyClubItem(
+  state: GameState,
+  itemId: ItemId,
+  playerId: string,
+  options?: { traitName?: string; sourceBlueTrait?: string; targetGoldTrait?: string; champId?: string }
+): { nextState: GameState; message: string; success: boolean } {
+  const def = ITEM_BY_ID[itemId];
+  const count = state.inventory?.[itemId] ?? 0;
+  if (!def || count <= 0) {
+    return { nextState: state, message: `${def?.name ?? 'アイテム'} を所持していません。`, success: false };
+  }
+  const club = state.clubs[state.playerClubId];
+  const target = state.players[playerId];
+  if (!target || target.clubId !== club.id) {
+    return { nextState: state, message: '対象の所属選手が見つかりません。', success: false };
+  }
+
+  let nextPlayer: Player = { ...target };
+  let msg = '';
+
+  if (itemId === 'PRECISION_REPORT') {
+    if (target.isCapRevealed) {
+      return { nextState: state, message: `${target.name} はすでに上限・ポテンシャルが開示済みです。`, success: false };
+    }
+    nextPlayer = { ...target, isCapRevealed: true, isScouted: true };
+    msg = `🔍 ${target.name} に精密査定レポートを使用！ポテンシャル【${target.potential}】と全能力の上限値が開示されました。`;
+  } else if (itemId === 'RECOVERY_KIT') {
+    nextPlayer = { ...target, fatigue: 0, condition: 'GOOD' };
+    msg = `⚡ ${target.name} にリカバリーキットを使用！疲労が全回復（0%）し、コンディションが「好調」になりました。`;
+  } else if (itemId === 'MENTAL_MANUAL') {
+    if (target.traits.redTraits.length === 0) {
+      return { nextState: state, message: `${target.name} には消去できる赤特がありません。`, success: false };
+    }
+    const targetRed =
+      options?.traitName && target.traits.redTraits.includes(options.traitName)
+        ? options.traitName
+        : target.traits.redTraits[0];
+    nextPlayer = {
+      ...target,
+      traits: {
+        ...target.traits,
+        redTraits: target.traits.redTraits.filter((t) => t !== targetRed),
+      },
+    };
+    msg = `🧠 ${target.name} にメンタル克服マニュアルを使用！赤特【${targetRed}】を克服しました！`;
+  } else if (itemId === 'BLUE_TRAIT_BOOK') {
+    if (target.traits.blueTraits.length >= MAX_BLUE_TRAITS) {
+      return { nextState: state, message: `${target.name} の青特所持上限（最大${MAX_BLUE_TRAITS}個）に達しています。`, success: false };
+    }
+    const tName = options?.traitName;
+    const tDef = tName ? TRAIT_BY_NAME[tName] : undefined;
+    if (!tName || !tDef || tDef.category !== 'BLUE') {
+      return { nextState: state, message: '習得する青特を選択してください。', success: false };
+    }
+    if (tDef.targetRoles && !tDef.targetRoles.includes(target.primaryRole)) {
+      return { nextState: state, message: `${target.name}（${target.primaryRole}）は【${tName}】の対象外ロールです。`, success: false };
+    }
+    if (target.traits.blueTraits.includes(tName)) {
+      return { nextState: state, message: `${target.name} はすでに【${tName}】を所持しています。`, success: false };
+    }
+    nextPlayer = {
+      ...target,
+      traits: { ...target.traits, blueTraits: [...target.traits.blueTraits, tName] },
+    };
+    msg = `📘 ${target.name} に青特教本を使用！青特【${tName}】を習得しました！`;
+  } else if (itemId === 'GOLD_AWAKEN_SCROLL') {
+    if (target.traits.goldTraits.length >= MAX_GOLD_TRAITS) {
+      return { nextState: state, message: `${target.name} の金特所持上限（最大${MAX_GOLD_TRAITS}個）に達しています。`, success: false };
+    }
+    if (target.overall < 700) {
+      return { nextState: state, message: `覚醒の秘伝書は OVR 700 以上の選手に使用できます（現在 ${target.overall}）。`, success: false };
+    }
+    const src = options?.sourceBlueTrait;
+    const tgt = options?.targetGoldTrait;
+    const gDef = tgt ? TRAIT_BY_NAME[tgt] : undefined;
+    if (!src || !tgt || !gDef || gDef.category !== 'GOLD' || !target.traits.blueTraits.includes(src) || !TRAIT_EVOLUTION_MAP[src]?.includes(tgt)) {
+      return { nextState: state, message: '覚醒させる青特と金特の組み合わせを選択してください。', success: false };
+    }
+    if (gDef.targetRoles && !gDef.targetRoles.includes(target.primaryRole)) {
+      return { nextState: state, message: `${target.name}（${target.primaryRole}）は【${tgt}】の対象外ロールです。`, success: false };
+    }
+    if (target.traits.goldTraits.includes(tgt)) {
+      return { nextState: state, message: `${target.name} はすでに【${tgt}】を所持しています。`, success: false };
+    }
+    nextPlayer = {
+      ...target,
+      traits: {
+        ...target.traits,
+        blueTraits: target.traits.blueTraits.filter((t) => t !== src),
+        goldTraits: [...target.traits.goldTraits, tgt],
+      },
+    };
+    msg = `👑 覚醒の秘伝書！${target.name} の【${src}】が金特【${tgt}】へ覚醒しました！`;
+  } else if (itemId === 'MASTERY_BOOST_BOOK') {
+    const roleChamps = getChampionsForRole(target.primaryRole);
+    const champ =
+      (options?.champId ? roleChamps.find((c) => c.id === options.champId) : undefined) ??
+      roleChamps.find((c) => (target.masteries[c.id]?.rank ?? 'NONE') !== 'GOD') ??
+      roleChamps[0];
+    if (!champ) {
+      return { nextState: state, message: '対象チャンピオンが見つかりません。', success: false };
+    }
+    const cur = target.masteries[champ.id] ?? { championId: champ.id, rank: 'NONE' as ChampionMasteryRank, progress: 0 };
+    if (cur.rank === 'GOD') {
+      return { nextState: state, message: `${champ.name} の熟練度はすでに最高ランク[神]です。`, success: false };
+    }
+    const nextRank: ChampionMasteryRank =
+      cur.rank === 'NONE' ? 'SINGLE_O' : cur.rank === 'SINGLE_O' ? 'DOUBLE_O' : 'GOD';
+    const rankLabel = nextRank === 'SINGLE_O' ? '○' : nextRank === 'DOUBLE_O' ? '◎' : '神';
+    nextPlayer = {
+      ...target,
+      masteries: {
+        ...target.masteries,
+        [champ.id]: { championId: champ.id, rank: nextRank, progress: 0 },
+      },
+    };
+    msg = `🎮 熟練度ブースト書！${target.name} の ${champ.name} 熟練度が [${rankLabel}] にアップしました！`;
+  } else if (itemId === 'LIMIT_BREAK_BOOK') {
+    const used = target.limitBreaksUsed ?? 0;
+    if (used >= 2) {
+      return { nextState: state, message: `${target.name} の限界突破は最大（2回）に達しています。`, success: false };
+    }
+    const keys = ['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const;
+    const baseCaps = target.statCaps ?? {
+      LAN: getStatCap(target, 'LAN'),
+      MEC: getStatCap(target, 'MEC'),
+      MOV: getStatCap(target, 'MOV'),
+      TMF: getStatCap(target, 'TMF'),
+      SUR: getStatCap(target, 'SUR'),
+      MAC: getStatCap(target, 'MAC'),
+    };
+    const nextCaps = { ...baseCaps };
+    for (const k of keys) {
+      nextCaps[k] = Math.min(999, nextCaps[k] + 15);
+    }
+    nextPlayer = {
+      ...target,
+      statCaps: nextCaps,
+      limitBreaksUsed: used + 1,
+    };
+    msg = `🚀 限界突破の極意！${target.name} の全能力上限が +15 解放されました（${used + 1}/2回目）！`;
+  }
+
+  const nextInv = { ...(state.inventory ?? {}), [itemId]: count - 1 };
+  return {
+    success: true,
+    message: msg,
+    nextState: {
+      ...state,
+      inventory: nextInv,
+      players: { ...state.players, [target.id]: nextPlayer },
+      newsLog: [
+        { week: state.currentWeek, year: state.year, message: msg, type: 'AWARD' },
         ...state.newsLog,
       ],
     },

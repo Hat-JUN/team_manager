@@ -82,6 +82,8 @@ export interface Player {
   subRoles: Role[];
   potential: PotentialRank;
   stats: PlayerBaseStats;
+  /** 能力値ごとの内部小数端数（非表示・次回上昇へ繰り越し） */
+  statProgress?: Partial<PlayerBaseStats>;
   /** 能力別の個別上限（ポテンシャル基準＋選手タイプによる凸凹） */
   statCaps?: PlayerBaseStats;
   /** 総合値（6能力平均） */
@@ -104,6 +106,10 @@ export interface Player {
   condition: PlayerCondition;
   /** スカウト情報開示状態 (trueなら正確な能力・ポテンシャル・隠れ赤特が判明) */
   isScouted: boolean;
+  /** 精密査定レポート等でポテンシャル・各能力上限が完全開示済みか */
+  isCapRevealed?: boolean;
+  /** 限界突破の極意の使用回数（最大2回） */
+  limitBreaksUsed?: number;
   /** 引退表明フラグ */
   retiringThisYear: boolean;
   /** スター選手 / 注目選手フラグ */
@@ -263,14 +269,16 @@ export interface RegionConfig {
 }
 
 export type SeasonPhase =
-  | 'OFFSEASON'          // 第1〜5週
-  | 'SPLIT_1'            // 第6〜12週
-  | 'SPRING_CLASH'       // 第13〜16週
-  | 'SPLIT_2'            // 第17〜28週
-  | 'MSI'                // 第29〜32週
+  | 'OFFSEASON'          // オフシーズン（Tier1: 3T / Tier2・3: 5T）
+  | 'KICKOFF'            // 国内キックオフ（Tier1 全地域DE）
+  | 'BLOCK_CUP'          // 4地域ブロック国際大会（メジャー2×3＋マイナー2×2）
+  | 'SPLIT_1'            // Split 1（Winter）
+  | 'SPRING_CLASH'       // 春国際大会『Spring Clash』
+  | 'SPLIT_2'            // Split 2（Spring）
+  | 'MSI'                // 夏国際大会『MSI』
   | 'SPLIT_3'            // Split 3（Summer）
   | 'PROMOTION'          // シーズンファイナル＆全地域プロモーション（昇降格戦）
-  | 'NATIONS_FESTIVAL'   // Nations Festival（国家連合対抗戦）
+  | 'NATIONS_FESTIVAL'   // 旧Nations Festival（互換用）
   | 'WORLDS'             // World Championship
   | 'AWARDS_SETTLEMENT'; // 年度末表彰・財務決算
 
@@ -379,7 +387,7 @@ export interface InternationalStandingEntry {
 }
 
 export interface ActiveInternationalTournament {
-  name: 'Spring Clash' | 'MSI' | 'World Championship' | 'Tier 2 Cup' | 'Nations Festival';
+  name: 'Spring Clash' | 'MSI' | 'World Championship' | 'Tier 2 Cup' | 'Nations Festival' | 'Regional Cup';
   step: 1 | 2 | 3 | 4;
   stepLabel: string;
   isHardFearless: boolean;
@@ -418,6 +426,15 @@ export interface PendingGameEvent {
 // ゲーム全体状態 (セーブデータルート)
 // ============================================================================
 
+export type ItemId =
+  | 'PRECISION_REPORT'
+  | 'RECOVERY_KIT'
+  | 'MENTAL_MANUAL'
+  | 'BLUE_TRAIT_BOOK'
+  | 'GOLD_AWAKEN_SCROLL'
+  | 'MASTERY_BOOST_BOOK'
+  | 'LIMIT_BREAK_BOOK';
+
 export interface GameState {
   version: string;
   year: number;
@@ -429,6 +446,12 @@ export interface GameState {
   totalTurns?: number;
   currentPhase: SeasonPhase;
   commandsRemainingThisWeek: number; // 試合あり=1, オフ/不参加=2
+  /** 年間の特別指導（青特付与）使用回数（年2回まで） */
+  traitCoachingsUsedThisYear?: number;
+  /** 所持アイテム一覧 */
+  inventory?: Partial<Record<ItemId, number>>;
+  /** 年間のショップ購入回数 */
+  shopPurchasesThisYear?: Partial<Record<ItemId, number>>;
   playerClubId: string;
   playerRegionId: RegionId;
   clubs: Record<string, Club>;
@@ -441,6 +464,8 @@ export interface GameState {
   currentPatch?: PatchMeta;
   internationalBonuses?: InternationalBonuses;
   activeInternational?: ActiveInternationalTournament | null;
+  /** 国内キックオフ上位クラブID（4地域ブロック杯選出用） */
+  kickoffTopClubsByRegion?: Partial<Record<RegionId, string[]>>;
   pendingEvent?: PendingGameEvent | null;
   schedule: ScheduledMatch[];
   tournamentHistory?: TournamentRecord[];

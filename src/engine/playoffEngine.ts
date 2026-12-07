@@ -391,8 +391,9 @@ export function advanceTier1Playoff(
     const qf2 = findPo('準々決勝 QF2');
     if (qf1?.winnerClubId && qf2?.winnerClubId && !findPo('準決勝 SF1')) {
       const sorted = getSortedClubs(sameTier);
-      const seed1 = pClub.regionId === 'UPG' && splitNum === 1 ? getSortedClubs(sameTier.slice(0, 5))[0] : sorted[0];
-      const seed2 = pClub.regionId === 'UPG' && splitNum === 1 ? getSortedClubs(sameTier.slice(5))[0] : sorted[1];
+      const upgHalf = Math.ceil(sameTier.length / 2);
+      const seed1 = pClub.regionId === 'UPG' && splitNum === 1 ? getSortedClubs(sameTier.slice(0, upgHalf))[0] : sorted[0];
+      const seed2 = pClub.regionId === 'UPG' && splitNum === 1 ? getSortedClubs(sameTier.slice(upgHalf))[0] : sorted[1];
       const nextW = state.currentWeek + 1;
       const res = pushAndReturnOrSim(
         [

@@ -76,15 +76,15 @@ export default function ScoutMarketPanel({
               <p className="text-xs text-slate-300 font-mono">
                 OVR: <strong className="text-amber-300">{p.overall}</strong> / ポテンシャル:{' '}
                 <strong className="text-emerald-300">{p.potential}</strong> / 年俸:{' '}
-                {p.salaryPerYear.toLocaleString()} Cr
+                {(p.salaryPerYear ?? 0).toLocaleString()} Cr
               </p>
               <div className="flex flex-wrap gap-1">
-                {p.traits.blueTraits.map((t) => (
+                {(p.traits?.blueTraits ?? []).map((t) => (
                   <span key={t} className="px-1.5 py-0.5 text-[10px] rounded bg-sky-500/15 text-sky-300">
                     🔷 {t}
                   </span>
                 ))}
-                {p.traits.redTraits.map((t) => (
+                {(p.traits?.redTraits ?? []).map((t) => (
                   <span key={t} className="px-1.5 py-0.5 text-[10px] rounded bg-rose-500/15 text-rose-300">
                     🟥 {t}
                   </span>
