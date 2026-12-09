@@ -1,5 +1,5 @@
 import { generatePatchMeta } from '@/data/champions';
-import { REGIONS } from '@/data/regions';
+import { getHostRegionForTournament, getTravelDistanceTier, REGIONS } from '@/data/regions';
 import { simulateSeries } from '@/engine/matchEngine';
 import { clampFanPopularity } from '@/engine/fanSystem';
 import { advanceTier1Playoff } from '@/engine/playoffEngine';
@@ -7,6 +7,7 @@ import { calcOverall, createAcademyRosterForClub, generatePlayer, generateSplitM
 import {
   ActiveInternationalTournament,
   Club,
+  ExpeditionState,
   GameState,
   InternationalStandingEntry,
   ItemId,
@@ -613,6 +614,27 @@ const REGIONAL_BLOCKS: { id: string; name: string; regions: RegionId[] }[] = [
   { id: 'BLOCK_3', name: '太平洋極北ブロック (UPG・NEC・MBL・RPL)', regions: ['UPG', 'NEC', 'MBL', 'RPL'] },
 ];
 
+function buildExpeditionState(
+  year: number,
+  phase: 'BLOCK_CUP' | 'SPRING_CLASH' | 'MSI' | 'WORLDS',
+  playerRegionId: RegionId,
+  tournamentName: string,
+  isTier2Scale = false
+): ExpeditionState {
+  const hostRegionId = getHostRegionForTournament(year, phase, playerRegionId);
+  const distanceTier = getTravelDistanceTier(playerRegionId, hostRegionId);
+  const isHome = distanceTier === 'HOME';
+  return {
+    tournamentName,
+    hostRegionId,
+    distanceTier,
+    hotelTier: isHome ? 'CHARTER' : 'ECONOMY',
+    bootcampTier: isHome ? 'GAMING_HOUSE' : 'CAFE',
+    isConfigured: isHome,
+    isTier2Scale,
+  };
+}
+
 function transitionToSplit1(
   state: GameState,
   nextClubs: Record<string, Club>,
@@ -651,6 +673,7 @@ function transitionToSplit1(
     tournamentHistory: nextHistory,
     internationalBonuses: nextBonuses,
     activeInternational: null,
+    expedition: null,
     currentPhase: 'SPLIT_1',
     currentWeek: 1,
     phaseMaxTurns: undefined,
@@ -867,6 +890,7 @@ function startBlockCupPhase(
       internationalBonuses: nextBonuses,
       kickoffTopClubsByRegion: topByRegion,
       activeInternational: activeIntl,
+      expedition: buildExpeditionState(state.year, 'BLOCK_CUP', state.playerRegionId, `${block.name} ブロック杯`),
       currentPatch: nextPatch,
       currentPhase: 'BLOCK_CUP',
       currentWeek: 1,
@@ -951,6 +975,7 @@ function transitionToSplit(
     tournamentHistory: nextHistory,
     internationalBonuses: nextBonuses,
     activeInternational: null,
+    expedition: null,
     currentPatch: nextPatch,
     currentPhase: splitNum === 2 ? 'SPLIT_2' : 'SPLIT_3',
     currentWeek: 1,
@@ -1082,6 +1107,7 @@ function startSpringClashPhase(
         tournamentHistory: nextHistory,
         internationalBonuses: updatedBonuses,
         activeInternational: activeIntl,
+        expedition: buildExpeditionState(state.year, 'SPRING_CLASH', state.playerRegionId, 'Spring Clash'),
         currentPatch: nextPatch,
         currentPhase: 'SPRING_CLASH',
         currentWeek: 1,
@@ -1281,6 +1307,7 @@ function startMsiPhase(
         tournamentHistory: nextHistory,
         internationalBonuses: updatedBonuses,
         activeInternational: activeIntl,
+        expedition: buildExpeditionState(state.year, 'MSI', state.playerRegionId, 'Tier 2 Cup', true),
         currentPatch: nextPatch,
         currentPhase: 'MSI',
         currentWeek: 1,
@@ -1364,6 +1391,7 @@ function startMsiPhase(
         tournamentHistory: nextHistory,
         internationalBonuses: nextBonuses,
         activeInternational: activeIntl,
+        expedition: buildExpeditionState(state.year, 'MSI', state.playerRegionId, 'MSI'),
         currentPatch: nextPatch,
         currentPhase: 'MSI',
         currentWeek: 1,
@@ -1402,6 +1430,7 @@ function startMsiPhase(
         tournamentHistory: nextHistory,
         internationalBonuses: nextBonuses,
         activeInternational: activeIntl,
+        expedition: buildExpeditionState(state.year, 'MSI', state.playerRegionId, 'MSI'),
         currentPatch: nextPatch,
         currentPhase: 'MSI',
         currentWeek: 1,
@@ -1899,6 +1928,7 @@ function startWorldsPhase(
         tournamentHistory: nextHistory,
         internationalBonuses: nextBonuses,
         activeInternational: activeIntl,
+        expedition: buildExpeditionState(state.year, 'WORLDS', state.playerRegionId, 'Worlds'),
         currentPatch: nextPatch,
         currentPhase: 'WORLDS',
         currentWeek: 1,
@@ -1947,6 +1977,7 @@ function startWorldsPhase(
         tournamentHistory: nextHistory,
         internationalBonuses: nextBonuses,
         activeInternational: activeIntl,
+        expedition: buildExpeditionState(state.year, 'WORLDS', state.playerRegionId, 'Worlds'),
         currentPatch: nextPatch,
         currentPhase: 'WORLDS',
         currentWeek: 1,
@@ -2017,6 +2048,7 @@ function transitionToAwardsSettlement(
     tournamentHistory: nextHistory,
     internationalBonuses: nextBonuses,
     activeInternational: null,
+    expedition: null,
     currentPhase: 'AWARDS_SETTLEMENT',
     currentWeek: 1,
     phaseMaxTurns: 1,
@@ -2534,8 +2566,8 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
       splitNum === 1
         ? region.splitFormats.split1
         : splitNum === 2
-        ? region.splitFormats.split2
-        : region.splitFormats.split3;
+          ? region.splitFormats.split2
+          : region.splitFormats.split3;
 
     // ASL Stage 2 上下グループ再編
     if (
@@ -3894,10 +3926,10 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
     // 同週・過去のNations Festival未消化AI試合（同連合メンバーの試合など）を消化
     nextSchedule = nextSchedule.map((m) =>
       !m.isCompleted &&
-      m.competitionName.includes('Nations Festival') &&
-      m.week <= state.currentWeek &&
-      m.homeClubId !== pClub.id &&
-      m.awayClubId !== pClub.id
+        m.competitionName.includes('Nations Festival') &&
+        m.week <= state.currentWeek &&
+        m.homeClubId !== pClub.id &&
+        m.awayClubId !== pClub.id
         ? simulateMatchInPlace(m, nextClubs, state, false)
         : m
     );
@@ -3960,13 +3992,13 @@ export function advancePhaseOrSubstep(state: GameState): GameState {
         const matches = existing.length > 0
           ? existing
           : Array.from({ length: Math.min(u1.clubs.length, u2.clubs.length) }, (_, idx) =>
-              simulateMatchInPlace(
-                makeMatch(state.currentWeek, `Nations Festival AI連合戦`, u1.clubs[idx].id, u2.clubs[idx].id, 'Bo3', false),
-                nextClubs,
-                state,
-                false
-              )
-            );
+            simulateMatchInPlace(
+              makeMatch(state.currentWeek, `Nations Festival AI連合戦`, u1.clubs[idx].id, u2.clubs[idx].id, 'Bo3', false),
+              nextClubs,
+              state,
+              false
+            )
+          );
         let u1Slots = 0;
         let u2Slots = 0;
         let u1GameDiff = 0;

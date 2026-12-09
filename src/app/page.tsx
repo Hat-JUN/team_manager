@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import EventModal from '@/components/EventModal';
+import ExpeditionModal from '@/components/ExpeditionModal';
 import ManagementPanel from '@/components/ManagementPanel';
 import MatchModal from '@/components/MatchModal';
 import MatchResultModal from '@/components/MatchResultModal';
@@ -30,6 +31,7 @@ import {
   awakenGoldTrait,
   buyClubItem,
   cancelSponsorContract,
+  confirmExpeditionPlan,
   convertPlayerToCoach,
   demoteSubToAcademy,
   executeWeekdayCommand,
@@ -54,6 +56,8 @@ import {
 import { generateInitialWorld } from '@/engine/worldGenerator';
 import {
   Archetype,
+  ExpeditionBootcampTier,
+  ExpeditionHotelTier,
   FacilityType,
   GameState,
   ItemId,
@@ -534,6 +538,14 @@ export default function Home() {
       currentPatch: gameState.currentPatch,
       isPlayoffOrInternational: isBigStage,
       isBlindPickGame7: m.isBlindPickGame7,
+      homeExpeditionBuff:
+        home.id === playerClub.id && gameState.expedition?.isConfigured && gameState.expedition.bootcampTier === 'PRO_BOOTCAMP'
+          ? 4
+          : 0,
+      awayExpeditionBuff:
+        away.id === playerClub.id && gameState.expedition?.isConfigured && gameState.expedition.bootcampTier === 'PRO_BOOTCAMP'
+          ? 4
+          : 0,
     });
 
     const lastGame = res.games[res.games.length - 1];
@@ -596,6 +608,19 @@ export default function Home() {
     const res = resolveGameEvent(gameState, choiceId);
     updateAndSave(res.nextState, res.message);
   };
+
+  const handleConfirmExpedition = (
+    hotelTier: ExpeditionHotelTier,
+    bootcampTier: ExpeditionBootcampTier
+  ) => {
+    const res = confirmExpeditionPlan(gameState, hotelTier, bootcampTier);
+    if (res.success) {
+      updateAndSave(res.nextState, res.message);
+    }
+  };
+
+  const playerExpeditionBuff =
+    gameState.expedition?.isConfigured && gameState.expedition.bootcampTier === 'PRO_BOOTCAMP' ? 4 : 0;
 
   const hasNewSponsorOffers = (gameState.availableSponsorOffers ?? []).some(
     (offer) => !seenSponsorOfferIds.has(offer.id)
@@ -920,6 +945,29 @@ export default function Home() {
                 )}
               </section>
 
+                {gameState.expedition && gameState.expedition.isConfigured && (
+                  <div className="p-2.5 rounded-xl bg-indigo-950/35 border border-indigo-500/35 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="font-bold text-indigo-300">
+                      ✈️ 遠征中: {gameState.expedition.tournamentName}（開催地:{' '}
+                      {REGIONS[gameState.expedition.hostRegionId]?.name ?? gameState.expedition.hostRegionId}）
+                    </span>
+                    <span className="text-slate-300">
+                      宿泊:{' '}
+                      {gameState.expedition.hotelTier === 'CHARTER'
+                        ? 'チャーター＆最高級'
+                        : gameState.expedition.hotelTier === 'BUSINESS'
+                        ? 'ビジネス＆4つ星'
+                        : 'エコノミー'}{' '}
+                      / 練習:{' '}
+                      {gameState.expedition.bootcampTier === 'PRO_BOOTCAMP'
+                        ? '専属ブートキャンプ (×1.4 / 試合+4)'
+                        : gameState.expedition.bootcampTier === 'GAMING_HOUSE'
+                        ? 'ゲーミングハウス (×1.0)'
+                        : 'ネットカフェ (×0.8)'}
+                    </span>
+                  </div>
+                )}
+
               {/* 試合フェーズ & ターン進行バー（スクロール不要で即操作可能） */}
               <section className="p-3 rounded-xl bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex-1 min-w-[260px]">
@@ -1241,6 +1289,12 @@ export default function Home() {
           players={gameState.players}
           staffMap={gameState.staff}
           currentPatch={gameState.currentPatch}
+          homeExpeditionBuff={
+            activeMatchModal.homeClubId === gameState.playerClubId ? playerExpeditionBuff : 0
+          }
+          awayExpeditionBuff={
+            activeMatchModal.awayClubId === gameState.playerClubId ? playerExpeditionBuff : 0
+          }
           onCompleteSeries={handleCompleteSeries}
           onClose={() => setActiveMatchModal(null)}
         />
@@ -1363,6 +1417,15 @@ export default function Home() {
             </div>
           </div>
         </div>
+      )}
+
+      {gameState.expedition && !gameState.expedition.isConfigured && !gameState.pendingEvent && (
+        <ExpeditionModal
+          expedition={gameState.expedition}
+          playerRegionId={gameState.playerRegionId}
+          clubFunds={playerClub.funds}
+          onConfirm={handleConfirmExpedition}
+        />
       )}
 
       {gameState.pendingEvent && (

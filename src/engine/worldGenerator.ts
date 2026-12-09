@@ -110,10 +110,10 @@ export function createAcademyRosterForClub(
       role,
       regionId,
       clubId,
-      minOvr: 635,
-      maxOvr: 730,
+      minOvr: 600,
+      maxOvr: 685,
       ageMin: 16,
-      ageMax: 19,
+      ageMax: 18,
       potential: Math.random() < 0.08 ? 'S' : Math.random() < 0.45 ? 'A' : 'B',
     });
     playersMap[p.id] = p;

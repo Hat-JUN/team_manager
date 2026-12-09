@@ -435,6 +435,19 @@ export type ItemId =
   | 'MASTERY_BOOST_BOOK'
   | 'LIMIT_BREAK_BOOK';
 
+export type ExpeditionHotelTier = 'ECONOMY' | 'BUSINESS' | 'CHARTER';
+export type ExpeditionBootcampTier = 'CAFE' | 'GAMING_HOUSE' | 'PRO_BOOTCAMP';
+
+export interface ExpeditionState {
+  tournamentName: string;
+  hostRegionId: RegionId;
+  distanceTier: 'HOME' | 'NEAR' | 'LONG_HAUL';
+  isTier2Scale?: boolean;
+  hotelTier?: ExpeditionHotelTier;
+  bootcampTier?: ExpeditionBootcampTier;
+  isConfigured: boolean;
+}
+
 export interface GameState {
   version: string;
   year: number;
@@ -466,6 +479,8 @@ export interface GameState {
   activeInternational?: ActiveInternationalTournament | null;
   /** 国内キックオフ上位クラブID（4地域ブロック杯選出用） */
   kickoffTopClubsByRegion?: Partial<Record<RegionId, string[]>>;
+  /** 国際大会遠征設定 */
+  expedition?: ExpeditionState | null;
   pendingEvent?: PendingGameEvent | null;
   schedule: ScheduledMatch[];
   tournamentHistory?: TournamentRecord[];

@@ -34,6 +34,8 @@ export interface SimulateGameInput {
   isPlayoffOrInternational?: boolean;
   isFinalGameOfSeries?: boolean;
   isHardFearless?: boolean;
+  blueExpeditionBuff?: number;
+  redExpeditionBuff?: number;
 }
 
 export interface SeriesSimulationResult {
@@ -380,6 +382,7 @@ export function simulateSingleGame(input: SimulateGameInput): SingleGameResult {
       if (isPlayoffOrInternational) {
         teamBuff += getFanRankInfo(clubObj.fanPopularity).cheerBonus;
       }
+      teamBuff += isBlue ? (input.blueExpeditionBuff ?? 0) : (input.redExpeditionBuff ?? 0);
     }
     if ((isBlue && blueHasBaron) || (!isBlue && redHasBaron)) {
       teamBuff += 30;
@@ -599,6 +602,8 @@ export function simulateSeries(params: {
   currentPatch?: PatchMeta;
   isPlayoffOrInternational?: boolean;
   isBlindPickGame7?: boolean;
+  homeExpeditionBuff?: number;
+  awayExpeditionBuff?: number;
 }): SeriesSimulationResult {
   const {
     homeClub,
@@ -610,6 +615,8 @@ export function simulateSeries(params: {
     currentPatch,
     isPlayoffOrInternational = false,
     isBlindPickGame7 = false,
+    homeExpeditionBuff = 0,
+    awayExpeditionBuff = 0,
   } = params;
 
   const winsNeeded =
@@ -660,6 +667,8 @@ export function simulateSeries(params: {
       isPlayoffOrInternational,
       isFinalGameOfSeries: isFinalGame,
       isHardFearless,
+      blueExpeditionBuff: homeExpeditionBuff,
+      redExpeditionBuff: awayExpeditionBuff,
     });
 
     games.push(result);

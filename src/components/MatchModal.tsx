@@ -31,6 +31,8 @@ interface MatchModalProps {
   players: Record<string, Player>;
   staffMap: Record<string, StaffMember>;
   currentPatch?: PatchMeta;
+  homeExpeditionBuff?: number;
+  awayExpeditionBuff?: number;
   onCompleteSeries: (
     matchId: string,
     winnerClubId: string,
@@ -145,6 +147,8 @@ export default function MatchModal({
   players,
   staffMap,
   currentPatch,
+  homeExpeditionBuff = 0,
+  awayExpeditionBuff = 0,
   onCompleteSeries,
   onClose,
 }: MatchModalProps) {
@@ -488,6 +492,8 @@ export default function MatchModal({
       isFinalGameOfSeries:
         homeScore === winsNeeded - 1 && awayScore === winsNeeded - 1,
       isHardFearless: match.isHardFearless,
+      blueExpeditionBuff: homeExpeditionBuff,
+      redExpeditionBuff: awayExpeditionBuff,
     });
 
     setCurrentGameResult(result);

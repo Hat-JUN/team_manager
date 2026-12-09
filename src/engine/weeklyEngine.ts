@@ -22,6 +22,9 @@ import {
   Archetype,
   ChampionMasteryRank,
   Club,
+  ExpeditionBootcampTier,
+  ExpeditionHotelTier,
+  ExpeditionState,
   FacilityLevels,
   FacilityType,
   GameState,
@@ -306,7 +309,20 @@ export function executeWeekdayCommand(
       ? 0.75
       : 1.0;
 
-    const rawMult = practiceMult * ageFactor * youngBonus * coachBonus * traitBonus * regionScale;
+    const bootcampMult =
+      state.expedition?.isConfigured &&
+      (state.currentPhase === 'BLOCK_CUP' ||
+        state.currentPhase === 'SPRING_CLASH' ||
+        state.currentPhase === 'MSI' ||
+        state.currentPhase === 'WORLDS')
+        ? state.expedition.bootcampTier === 'PRO_BOOTCAMP'
+          ? 1.4
+          : state.expedition.bootcampTier === 'CAFE'
+          ? 0.8
+          : 1.0
+        : 1.0;
+
+    const rawMult = practiceMult * ageFactor * youngBonus * coachBonus * traitBonus * regionScale * bootcampMult;
     const totalMult = Math.min(1.85, rawMult);
     const nextStats = { ...p.stats };
     const nextProgress = { ...(p.statProgress ?? {}) };
@@ -1059,9 +1075,21 @@ export function advanceWeek(state: GameState): GameState {
     pClub.upperScrimCooldown = Math.max(0, (pClub.upperScrimCooldown ?? 0) - 1);
   }
   const medFactor = 1 - (pClub.facilities.MEDICAL_CARE - 1) * (0.6 / 7);
+  const expHotelRec =
+    state.expedition?.isConfigured &&
+    (state.currentPhase === 'BLOCK_CUP' ||
+      state.currentPhase === 'SPRING_CLASH' ||
+      state.currentPhase === 'MSI' ||
+      state.currentPhase === 'WORLDS')
+      ? state.expedition.hotelTier === 'CHARTER'
+        ? 10
+        : state.expedition.hotelTier === 'BUSINESS'
+        ? 5
+        : 0
+      : 0;
   for (const pid of rosterIds) {
     const p = { ...nextPlayers[pid] };
-    p.fatigue = Math.max(0, p.fatigue - Math.round(10 * (2 - medFactor)));
+    p.fatigue = Math.max(0, p.fatigue - (Math.round(10 * (2 - medFactor)) + expHotelRec));
     if (p.importPenaltyWeeks > 0) p.importPenaltyWeeks -= 1;
     if (p.fatigue > 80 || (p.fatigue > 50 && p.traits?.redTraits?.includes('スランプ体質') && !hasMoodMaker)) {
       p.condition = 'SLUMP';
@@ -2175,6 +2203,101 @@ export function applyClubItem(
       players: { ...state.players, [target.id]: nextPlayer },
       newsLog: [
         { week: state.currentWeek, year: state.year, message: msg, type: 'AWARD' },
+        ...state.newsLog,
+      ],
+    },
+  };
+}
+
+export function getExpeditionCosts(expedition: ExpeditionState): {
+  hotel: Record<ExpeditionHotelTier, number>;
+  bootcamp: Record<ExpeditionBootcampTier, number>;
+} {
+  if (expedition.distanceTier === 'HOME') {
+    return {
+      hotel: { ECONOMY: 0, BUSINESS: 0, CHARTER: 0 },
+      bootcamp: { CAFE: 0, GAMING_HOUSE: 0, PRO_BOOTCAMP: 0 },
+    };
+  }
+  const distMult = expedition.distanceTier === 'LONG_HAUL' ? 1.5 : 1.0;
+  const tierMult = expedition.isTier2Scale ? 0.5 : 1.0;
+  const scale = (base: number) => Math.round(base * distMult * tierMult);
+  return {
+    hotel: {
+      ECONOMY: 0,
+      BUSINESS: scale(15000),
+      CHARTER: scale(40000),
+    },
+    bootcamp: {
+      CAFE: 0,
+      GAMING_HOUSE: scale(18000),
+      PRO_BOOTCAMP: scale(45000),
+    },
+  };
+}
+
+/**
+ * 国際大会遠征プラン（宿泊＆現地環境）を確定する
+ */
+export function confirmExpeditionPlan(
+  state: GameState,
+  hotelTier: ExpeditionHotelTier,
+  bootcampTier: ExpeditionBootcampTier
+): { nextState: GameState; message: string; success: boolean } {
+  const exp = state.expedition;
+  if (!exp) {
+    return { nextState: state, message: '遠征設定の対象大会がありません。', success: false };
+  }
+  const club = state.clubs[state.playerClubId];
+  const costs = getExpeditionCosts(exp);
+  const totalCost = costs.hotel[hotelTier] + costs.bootcamp[bootcampTier];
+  if (club.funds < totalCost) {
+    return {
+      nextState: state,
+      message: `遠征費用（${totalCost.toLocaleString()} Cr）が不足しています。グレードを下げて選択してください。`,
+      success: false,
+    };
+  }
+
+  const baseJetlag = exp.distanceTier === 'HOME' ? 0 : exp.distanceTier === 'LONG_HAUL' ? 20 : 8;
+  const jetlagGain =
+    hotelTier === 'CHARTER' ? 0 : hotelTier === 'BUSINESS' ? Math.round(baseJetlag * 0.5) : baseJetlag;
+
+  const nextPlayers = { ...state.players };
+  const rosterIds = [...ROLES.map((r) => club.starterIds[r]), ...club.subIds].filter((id) =>
+    Boolean(id && nextPlayers[id]?.stats)
+  );
+  for (const pid of rosterIds) {
+    const p = nextPlayers[pid];
+    nextPlayers[pid] = {
+      ...p,
+      fatigue: Math.min(100, p.fatigue + jetlagGain),
+      condition: hotelTier === 'CHARTER' ? 'GOOD' : p.condition,
+    };
+  }
+
+  const nextClub: Club = { ...club, funds: club.funds - totalCost };
+  const hotelLabel =
+    hotelTier === 'CHARTER' ? 'チャーター機＆スイート' : hotelTier === 'BUSINESS' ? 'ビジネス＆4つ星' : 'エコノミー＆格安宿';
+  const campLabel =
+    bootcampTier === 'PRO_BOOTCAMP' ? '最高級ブートキャンプ' : bootcampTier === 'GAMING_HOUSE' ? 'ゲーミングハウス' : '簡易ネットカフェ';
+  const msg = `✈️ ${exp.tournamentName} 遠征プラン確定！[${hotelLabel} / ${campLabel}]（-${totalCost.toLocaleString()} Cr${jetlagGain > 0 ? ` / 時差疲労+${jetlagGain}` : ' / 移動疲労ゼロ'}）`;
+
+  return {
+    success: true,
+    message: msg,
+    nextState: {
+      ...state,
+      clubs: { ...state.clubs, [club.id]: nextClub },
+      players: nextPlayers,
+      expedition: {
+        ...exp,
+        hotelTier,
+        bootcampTier,
+        isConfigured: true,
+      },
+      newsLog: [
+        { week: state.currentWeek, year: state.year, message: msg, type: 'FINANCE' },
         ...state.newsLog,
       ],
     },

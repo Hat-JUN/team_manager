@@ -16,7 +16,7 @@ import {
   GOLD_AWAKEN_MIN_OVR,
   MAX_SPECIAL_TRAIT_COACHINGS_PER_YEAR,
 } from '@/engine/weeklyEngine';
-import { Club, ItemId, Player, Role, SeasonPhase, StaffMember } from '@/types/game';
+import { Club, ItemId, Player, PotentialRank, Role, SeasonPhase, StaffMember } from '@/types/game';
 
 interface RosterPanelProps {
   club: Club;
@@ -95,6 +95,35 @@ function getGrowthHint(current: number, cap: number): { icon: string; cls: strin
   if (rem >= 80) return { icon: '⏫', cls: 'text-cyan-300 text-[9px]', tip: '伸びしろ大（まだ大きく伸びる）' };
   if (rem >= 30) return { icon: '🔼', cls: 'text-sky-300 text-[9px]', tip: '伸びしろ有' };
   return { icon: '▫️', cls: 'text-slate-400 text-[9px]', tip: 'もうすぐ上限' };
+}
+
+function getPotentialHint(potential: PotentialRank): { label: string; cls: string; tip: string } {
+  switch (potential) {
+    case 'S':
+      return {
+        label: 'Pot 怪物?(A〜S)',
+        cls: 'text-amber-300',
+        tip: 'スカウト見立て: 非常に高い天井（A〜Sクラス相当）',
+      };
+    case 'A':
+      return {
+        label: 'Pot 逸材?(B〜S)',
+        cls: 'text-sky-300',
+        tip: 'スカウト見立て: 上位クラスの可能性（B〜Sクラス相当）',
+      };
+    case 'B':
+      return {
+        label: 'Pot 堅実?(C〜A)',
+        cls: 'text-slate-300',
+        tip: 'スカウト見立て: 標準〜やや上位（C〜Aクラス相当）',
+      };
+    case 'C':
+      return {
+        label: 'Pot 早熟?(C〜B)',
+        cls: 'text-slate-400',
+        tip: 'スカウト見立て: 伸び代は控えめ（C〜Bクラス相当）',
+      };
+  }
 }
 
 export default function RosterPanel({
@@ -196,15 +225,20 @@ export default function RosterPanel({
 
           {/* 基本情報（数値のみ・コンパクト） */}
           <div className="text-[10px] text-slate-400 space-y-0.5 bg-slate-950/60 p-1.5 rounded border border-slate-800/70 font-mono">
-            <div className="flex justify-between">
-              <span title={p.isCapRevealed ? '精密査定済み' : '精密査定レポートで開示可能'}>
-                {p.age}歳 /{' '}
-                {p.isCapRevealed ? (
-                  <strong className="text-amber-300">Pot {p.potential}({getPotentialCap(p.potential)})</strong>
-                ) : (
-                  <span className="text-slate-400">Pot ?</span>
-                )}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+              {(() => {
+                const potHint = getPotentialHint(p.potential);
+                return (
+                  <span title={p.isCapRevealed ? '精密査定済み' : `${potHint.tip}（精密査定レポートで確定開示）`}>
+                    {p.age}歳 /{' '}
+                    {p.isCapRevealed ? (
+                      <strong className="text-amber-300">Pot {p.potential}({getPotentialCap(p.potential)})</strong>
+                    ) : (
+                      <span className={potHint.cls}>{potHint.label}</span>
+                    )}
+                  </span>
+                );
+              })()}
               <span className={p.fatigue > 60 ? 'text-rose-400 font-bold' : 'text-emerald-300'}>
                 疲{p.fatigue}%
               </span>
@@ -216,7 +250,7 @@ export default function RosterPanel({
           </div>
 
           {/* 6能力値（ランク表示 + 伸びしろヒント / 精密査定時は上限表示） */}
-          <div className="grid grid-cols-3 gap-1">
+          <div className="grid grid-cols-2 gap-1">
             {(['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const).map((k) => {
               const cap = getStatCap(p, k);
               const isCapped = p.stats[k] >= cap;
@@ -226,21 +260,21 @@ export default function RosterPanel({
                 <div
                   key={k}
                   title={p.isCapRevealed ? `上限: ${cap}` : hint.tip}
-                  className="bg-slate-950/80 rounded px-1 py-0.5 border border-slate-800/80 flex justify-between items-center text-[10px] font-mono gap-0.5"
+                  className="bg-slate-950/80 rounded px-1.5 py-0.5 border border-slate-800/80 flex justify-between items-center text-[10px] font-mono gap-1"
                 >
-                  <span className="text-slate-500 text-[9px]">{k}</span>
-                  <span className="flex items-center gap-0.5">
+                  <span className="flex items-center gap-1 shrink-0">
+                    <span className="text-slate-500 text-[9px]">{k}</span>
                     <span className={`px-1 rounded text-[8px] font-bold border ${statRank.cls}`}>
                       {statRank.label}
                     </span>
-                    <span className={isCapped ? 'text-emerald-300 font-bold' : 'text-slate-100 font-bold'}>
-                      {p.stats[k]}
-                      {p.isCapRevealed ? (
-                        <span className="text-[8px] text-slate-500 font-normal">/{cap}</span>
-                      ) : (
-                        <span className={`ml-0.5 ${hint.cls}`}>{hint.icon}</span>
-                      )}
-                    </span>
+                  </span>
+                  <span className={`whitespace-nowrap ${isCapped ? 'text-emerald-300 font-bold' : 'text-slate-100 font-bold'}`}>
+                    {p.stats[k]}
+                    {p.isCapRevealed ? (
+                      <span className="text-[9px] text-slate-400 font-normal">/{cap}</span>
+                    ) : (
+                      <span className={`ml-0.5 ${hint.cls}`}>{hint.icon}</span>
+                    )}
                   </span>
                 </div>
               );
@@ -804,9 +838,23 @@ export default function RosterPanel({
                       </span>
                     </div>
                     <p className="font-bold text-white text-xs truncate">{ap.name}</p>
-                    <p className="text-[10px] text-slate-400">
-                      {ap.age}歳 / Pot <strong className="text-amber-300">{ap.potential}</strong> / {(ap.salaryPerYear ?? 0).toLocaleString()}Cr
-                    </p>
+                    {(() => {
+                      const apPotHint = getPotentialHint(ap.potential);
+                      return (
+                        <p
+                          className="text-[10px] text-slate-400"
+                          title={ap.isCapRevealed ? '精密査定済み' : `${apPotHint.tip}（精密査定レポートで確定開示）`}
+                        >
+                          {ap.age}歳 /{' '}
+                          {ap.isCapRevealed ? (
+                            <>Pot <strong className="text-amber-300">{ap.potential}({getPotentialCap(ap.potential)})</strong></>
+                          ) : (
+                            <span className={apPotHint.cls}>{apPotHint.label}</span>
+                          )}{' '}
+                          / {(ap.salaryPerYear ?? 0).toLocaleString()}Cr
+                        </p>
+                      );
+                    })()}
                   </div>
                   {onPromoteAcademyPlayer && (
                     <button

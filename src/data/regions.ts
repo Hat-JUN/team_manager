@@ -198,6 +198,58 @@ export const REGIONS: Record<RegionId, RegionConfig> = {
   },
 };
 
+export type ContinentId = 'ORIENT' | 'OCCIDENT' | 'PACIFIC_NORD';
+
+export const REGION_CONTINENT: Record<RegionId, ContinentId> = {
+  VCL: 'ORIENT',
+  ASL: 'ORIENT',
+  HGL: 'ORIENT',
+  KCL: 'ORIENT',
+  FPL: 'OCCIDENT',
+  ECL: 'OCCIDENT',
+  SBL: 'OCCIDENT',
+  ZPL: 'OCCIDENT',
+  UPG: 'PACIFIC_NORD',
+  NEC: 'PACIFIC_NORD',
+  MBL: 'PACIFIC_NORD',
+  RPL: 'PACIFIC_NORD',
+};
+
+export const CONTINENT_LABELS: Record<ContinentId, string> = {
+  ORIENT: '東洋大陸 (Orient)',
+  OCCIDENT: '西方大陸 (Occident)',
+  PACIFIC_NORD: '環太平洋・極北圏 (Pacific-Nord)',
+};
+
+export const MAJOR_HOST_ROTATION: RegionId[] = ['VCL', 'ASL', 'FPL', 'ECL', 'UPG', 'NEC'];
+
+export function getHostRegionForTournament(
+  year: number,
+  phase: 'BLOCK_CUP' | 'SPRING_CLASH' | 'MSI' | 'WORLDS',
+  playerRegionId: RegionId
+): RegionId {
+  if (phase === 'BLOCK_CUP') {
+    const cont = REGION_CONTINENT[playerRegionId];
+    const blockMajors: Record<ContinentId, [RegionId, RegionId]> = {
+      ORIENT: ['VCL', 'ASL'],
+      OCCIDENT: ['FPL', 'ECL'],
+      PACIFIC_NORD: ['UPG', 'NEC'],
+    };
+    return blockMajors[cont][year % 2];
+  }
+  const offset = phase === 'SPRING_CLASH' ? 0 : phase === 'MSI' ? 1 : 2;
+  return MAJOR_HOST_ROTATION[(year * 3 + offset) % MAJOR_HOST_ROTATION.length];
+}
+
+export function getTravelDistanceTier(
+  from: RegionId,
+  to: RegionId
+): 'HOME' | 'NEAR' | 'LONG_HAUL' {
+  if (from === to) return 'HOME';
+  if (REGION_CONTINENT[from] === REGION_CONTINENT[to]) return 'NEAR';
+  return 'LONG_HAUL';
+}
+
 export interface PresetClubDefinition {
   name: string;
   shortName: string;

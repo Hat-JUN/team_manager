@@ -21,6 +21,15 @@ interface ScoutMarketPanelProps {
   ) => void;
 }
 
+const STAT_KEYS = ['LAN', 'MEC', 'MOV', 'TMF', 'SUR', 'MAC'] as const;
+type StatKey = (typeof STAT_KEYS)[number];
+
+function getTopStats(p: Player): { key: StatKey; val: number }[] {
+  return [...STAT_KEYS]
+    .map((key) => ({ key, val: p.stats[key] }))
+    .sort((a, b) => b.val - a.val);
+}
+
 export default function ScoutMarketPanel({
   club,
   clubs,
@@ -35,6 +44,7 @@ export default function ScoutMarketPanel({
   const [tab, setTab] = useState<'SCOUT' | 'FA' | 'POACH'>('SCOUT');
   const [poachRegion, setPoachRegion] = useState<RegionId>(club.regionId);
   const [poachRole, setPoachRole] = useState<Role | 'ALL'>('ALL');
+  const [poachSort, setPoachSort] = useState<'OVR' | StatKey>('OVR');
   const [contractYears, setContractYears] = useState<number>(2);
 
   const maxScoutSlots = 2 + Math.floor((club.facilities.SCOUT_NETWORK - 1) * (10 / 7));
@@ -48,9 +58,11 @@ export default function ScoutMarketPanel({
         if (poachRole !== 'ALL' && p.primaryRole !== poachRole) return false;
         return true;
       })
-      .sort((a, b) => b.overall - a.overall)
+      .sort((a, b) =>
+        poachSort === 'OVR' ? b.overall - a.overall : b.stats[poachSort] - a.stats[poachSort]
+      )
       .slice(0, 30);
-  }, [players, club.id, poachRegion, poachRole]);
+  }, [players, club.id, poachRegion, poachRole, poachSort]);
 
   const renderPlayerRow = (p: Player, isAmateur: boolean) => {
     const signingCost = Math.round(p.salaryPerYear * 0.25);
@@ -71,13 +83,29 @@ export default function ScoutMarketPanel({
             </span>
           </div>
 
-          {p.isScouted ? (
+          {p.isScouted || !isAmateur ? (
             <div className="space-y-1">
-              <p className="text-xs text-slate-300 font-mono">
-                OVR: <strong className="text-amber-300">{p.overall}</strong> / ポテンシャル:{' '}
-                <strong className="text-emerald-300">{p.potential}</strong> / 年俸:{' '}
-                {(p.salaryPerYear ?? 0).toLocaleString()} Cr
-              </p>
+              {(() => {
+                const topStats = getTopStats(p);
+                const top1 = topStats[0];
+                const top2 = topStats[1];
+                return (
+                  <p className="text-xs text-slate-300 font-mono flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span>
+                      OVR: <strong className="text-amber-300">{p.overall}</strong>
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/35 text-[11px]">
+                      最高: <strong>{top1.key} {top1.val}</strong> (次点: {top2.key} {top2.val})
+                    </span>
+                    {p.isScouted && (
+                      <span>
+                        ポテンシャル: <strong className="text-emerald-300">{p.potential}</strong>
+                      </span>
+                    )}
+                    <span>年俸: {(p.salaryPerYear ?? 0).toLocaleString()} Cr</span>
+                  </p>
+                );
+              })()}
               <div className="flex flex-wrap gap-1">
                 {(p.traits?.blueTraits ?? []).map((t) => (
                   <span key={t} className="px-1.5 py-0.5 text-[10px] rounded bg-sky-500/15 text-sky-300">
@@ -216,7 +244,7 @@ export default function ScoutMarketPanel({
                 );
               })}
             </div>
-            <div className="flex gap-1">
+            <div className="flex flex-wrap items-center gap-1">
               {(['ALL', 'TOP', 'JG', 'MID', 'ADC', 'SUP'] as const).map((r) => (
                 <button
                   key={r}
@@ -231,6 +259,19 @@ export default function ScoutMarketPanel({
                   {r}
                 </button>
               ))}
+              <select
+                value={poachSort}
+                onChange={(e) => setPoachSort(e.target.value as 'OVR' | StatKey)}
+                className="ml-auto px-2 py-1 rounded text-xs font-mono bg-slate-950 text-cyan-300 border border-slate-700 cursor-pointer"
+                aria-label="並び替え基準"
+              >
+                <option value="OVR">並び替え: OVR順</option>
+                {STAT_KEYS.map((k) => (
+                  <option key={k} value={k}>
+                    並び替え: {k} 高い順
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -263,10 +304,26 @@ export default function ScoutMarketPanel({
                         [{seller?.shortName}] Tier {seller?.tier} / {p.age}歳
                       </span>
                     </div>
-                    <p className="text-xs text-slate-300 font-mono">
-                      OVR: <strong className="text-amber-300">{p.overall}</strong> / 現年俸:{' '}
-                      {p.salaryPerYear.toLocaleString()} Cr (残{p.contractYearsLeft}年) / 違約金目安:{' '}
-                      <strong className="text-rose-300">{buyout.toLocaleString()} Cr</strong>
+                    <p className="text-xs text-slate-300 font-mono flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span>
+                        OVR: <strong className="text-amber-300">{p.overall}</strong>
+                      </span>
+                      {(() => {
+                        const topStats = getTopStats(p);
+                        const top1 = topStats[0];
+                        const top2 = topStats[1];
+                        return (
+                          <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/35 text-[11px]">
+                            最高: <strong>{top1.key} {top1.val}</strong> (次点: {top2.key} {top2.val})
+                          </span>
+                        );
+                      })()}
+                      <span>
+                        現年俸: {p.salaryPerYear.toLocaleString()} Cr (残{p.contractYearsLeft}年)
+                      </span>
+                      <span>
+                        違約金目安: <strong className="text-rose-300">{buyout.toLocaleString()} Cr</strong>
+                      </span>
                     </p>
                   </div>
                   <button
