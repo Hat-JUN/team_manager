@@ -56,6 +56,7 @@ import {
 import { generateInitialWorld } from '@/engine/worldGenerator';
 import {
   Archetype,
+  ClubTier,
   ExpeditionBootcampTier,
   ExpeditionHotelTier,
   FacilityType,
@@ -138,15 +139,17 @@ export default function Home() {
   const handleStartNewGame = (
     clubName: string,
     shortName: string,
-    regionId: RegionId
+    regionId: RegionId,
+    startingTier: ClubTier
   ) => {
     const initial = generateInitialWorld({
       playerClubName: clubName,
       playerShortName: shortName,
       playerRegionId: regionId,
+      startingTier,
     });
     setSelectedGrindPlayerId(initial.clubs[initial.playerClubId].starterIds.MID);
-    updateAndSave(initial, `${clubName} のシーズンが開幕しました！`);
+    updateAndSave(initial, `${clubName} (Tier ${startingTier}) のシーズンが開幕しました！`);
   };
 
   const handleImportJson = (json: string) => {

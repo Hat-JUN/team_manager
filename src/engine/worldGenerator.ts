@@ -134,6 +134,18 @@ export function createInitialFacilities(level: number): FacilityLevels {
   };
 }
 
+function createRandomFacilities(minLevel: number, maxLevel: number): FacilityLevels {
+  return {
+    PRACTICE_ROOM: randInt(minLevel, maxLevel),
+    TACTICAL_LAB: randInt(minLevel, maxLevel),
+    MEDICAL_CARE: randInt(minLevel, maxLevel),
+    MENTAL_TRAINING: randInt(minLevel, maxLevel),
+    ACADEMY_WING: randInt(minLevel, maxLevel),
+    SCOUT_NETWORK: randInt(minLevel, maxLevel),
+    MEDIA_STUDIO: randInt(minLevel, maxLevel),
+  };
+}
+
 function buildMasteriesForRole(
   role: Role,
   doubleOCount: number,
@@ -517,6 +529,7 @@ export interface NewGameConfig {
   playerClubName: string;
   playerShortName: string;
   playerRegionId: RegionId;
+  startingTier?: ClubTier;
 }
 
 /**
@@ -655,54 +668,167 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
     }
   }
 
-  // 3. Tier 3 クラブ生成 (プレイヤー所属リージョンにプレイヤークラブ + ライバル7クラブ)
+  // 3. プレイヤークラブ配置＆Tier 3 クラブ生成
+  const startingTier: ClubTier = config.startingTier ?? 3;
   const playerRegion = REGIONS[config.playerRegionId];
   const playerClubId = nextId('clb');
   const playerStarterIds = {} as Record<Role, string>;
-  for (const role of ROLES) {
-    const p = generatePlayer({
-      role,
-      regionId: config.playerRegionId,
-      clubId: playerClubId,
-      minOvr: 625,
-      maxOvr: 710,
-      ageMin: 17,
-      ageMax: 21,
-      potential: Math.random() < 0.3 ? 'A' : 'B',
-      isScouted: true,
-    });
-    players[p.id] = p;
-    playerStarterIds[role] = p.id;
-  }
 
-  // 初期ポジションコーチ1枠のみ雇用状態
-  const initialCoach = generateStaffCandidate('POSITION_COACH', 1);
-  staff[initialCoach.id] = initialCoach;
-
-  clubs[playerClubId] = {
-    id: playerClubId,
-    name: config.playerClubName || 'Valoria Rising',
-    shortName: (config.playerShortName || 'VLR').toUpperCase().slice(0, 5),
-    regionId: config.playerRegionId,
-    tier: 3,
-    isPlayerControlled: true,
-    isAcademyTeam: false,
-    funds: 15000, // Step 2 初期資金 15,000 Cr
-    fanPopularity: 10, // Step 2 初期ファン人気度 10
-    facilities: createInitialFacilities(1),
-    starterIds: playerStarterIds,
-    subIds: [],
-    staffIds: [initialCoach.id],
-    sponsors: [],
-    championshipPoints: 0,
-    splitWins: 0,
-    splitLosses: 0,
-    splitGameDiff: 0,
-    clubPrestige: 20,
+  const removeReplacedClub = (targetTier: 1 | 2) => {
+    const candidates = Object.values(clubs).filter(
+      (c) => c.regionId === config.playerRegionId && c.tier === targetTier
+    );
+    if (candidates.length === 0) return;
+    candidates.sort((a, b) => a.clubPrestige - b.clubPrestige);
+    const victim = candidates[0];
+    for (const r of ROLES) {
+      const pid = victim.starterIds[r];
+      if (pid) delete players[pid];
+      const aid = victim.academyRosterIds?.[r];
+      if (aid) delete players[aid];
+    }
+    for (const sid of victim.subIds) {
+      delete players[sid];
+    }
+    delete clubs[victim.id];
   };
 
-  const tier3ClubsForSchedule: Club[] = [clubs[playerClubId]];
-  for (let i = 1; i <= 7; i++) {
+  if (startingTier === 1) {
+    removeReplacedClub(1);
+    const aceRole = pickRandom([...ROLES]);
+    for (const role of ROLES) {
+      const isAce = role === aceRole;
+      const p = generatePlayer({
+        role,
+        regionId: config.playerRegionId,
+        clubId: playerClubId,
+        minOvr: isAce ? 810 : 760,
+        maxOvr: isAce ? 845 : 820,
+        ageMin: isAce ? 17 : 18,
+        ageMax: isAce ? 21 : 24,
+        potential: isAce ? 'S' : Math.random() < 0.35 ? 'A' : 'B',
+        isScouted: true,
+      });
+      players[p.id] = p;
+      playerStarterIds[role] = p.id;
+    }
+
+    const initialCoach = generateStaffCandidate('POSITION_COACH', 2);
+    staff[initialCoach.id] = initialCoach;
+
+    clubs[playerClubId] = {
+      id: playerClubId,
+      name: config.playerClubName || 'Valoria Rising',
+      shortName: (config.playerShortName || 'VLR').toUpperCase().slice(0, 5),
+      regionId: config.playerRegionId,
+      tier: 1,
+      isPlayerControlled: true,
+      isAcademyTeam: false,
+      funds: 80000,
+      fanPopularity: 350,
+      facilities: createInitialFacilities(4),
+      starterIds: playerStarterIds,
+      subIds: [],
+      academyRosterIds: createAcademyRosterForClub(playerClubId, config.playerRegionId, players),
+      academyWins: 0,
+      academyLosses: 0,
+      staffIds: [initialCoach.id],
+      sponsors: [],
+      championshipPoints: 0,
+      splitWins: 0,
+      splitLosses: 0,
+      splitGameDiff: 0,
+      clubPrestige: 62,
+    };
+  } else if (startingTier === 2) {
+    removeReplacedClub(2);
+    for (const role of ROLES) {
+      const p = generatePlayer({
+        role,
+        regionId: config.playerRegionId,
+        clubId: playerClubId,
+        minOvr: 715,
+        maxOvr: 775,
+        ageMin: 17,
+        ageMax: 22,
+        potential: Math.random() < 0.35 ? 'A' : 'B',
+        isScouted: true,
+      });
+      players[p.id] = p;
+      playerStarterIds[role] = p.id;
+    }
+
+    const initialCoach = generateStaffCandidate('POSITION_COACH', 1);
+    staff[initialCoach.id] = initialCoach;
+
+    clubs[playerClubId] = {
+      id: playerClubId,
+      name: config.playerClubName || 'Valoria Rising',
+      shortName: (config.playerShortName || 'VLR').toUpperCase().slice(0, 5),
+      regionId: config.playerRegionId,
+      tier: 2,
+      isPlayerControlled: true,
+      isAcademyTeam: false,
+      funds: 35000,
+      fanPopularity: 70,
+      facilities: createRandomFacilities(2, 3),
+      starterIds: playerStarterIds,
+      subIds: [],
+      staffIds: [initialCoach.id],
+      sponsors: [],
+      championshipPoints: 0,
+      splitWins: 0,
+      splitLosses: 0,
+      splitGameDiff: 0,
+      clubPrestige: 56,
+    };
+  } else {
+    for (const role of ROLES) {
+      const p = generatePlayer({
+        role,
+        regionId: config.playerRegionId,
+        clubId: playerClubId,
+        minOvr: 625,
+        maxOvr: 710,
+        ageMin: 17,
+        ageMax: 21,
+        potential: Math.random() < 0.3 ? 'A' : 'B',
+        isScouted: true,
+      });
+      players[p.id] = p;
+      playerStarterIds[role] = p.id;
+    }
+
+    // 初期ポジションコーチ1枠のみ雇用状態
+    const initialCoach = generateStaffCandidate('POSITION_COACH', 1);
+    staff[initialCoach.id] = initialCoach;
+
+    clubs[playerClubId] = {
+      id: playerClubId,
+      name: config.playerClubName || 'Valoria Rising',
+      shortName: (config.playerShortName || 'VLR').toUpperCase().slice(0, 5),
+      regionId: config.playerRegionId,
+      tier: 3,
+      isPlayerControlled: true,
+      isAcademyTeam: false,
+      funds: 15000, // Step 2 初期資金 15,000 Cr
+      fanPopularity: 10, // Step 2 初期ファン人気度 10
+      facilities: createInitialFacilities(1),
+      starterIds: playerStarterIds,
+      subIds: [],
+      staffIds: [initialCoach.id],
+      sponsors: [],
+      championshipPoints: 0,
+      splitWins: 0,
+      splitLosses: 0,
+      splitGameDiff: 0,
+      clubPrestige: 20,
+    };
+  }
+
+  const tier3ClubsForSchedule: Club[] = startingTier === 3 ? [clubs[playerClubId]] : [];
+  const tier3AiCount = startingTier === 3 ? 7 : 8;
+  for (let i = 1; i <= tier3AiCount; i++) {
     const rivalId = nextId('clb');
     const starterIds = {} as Record<Role, string>;
     for (const role of ROLES) {
@@ -790,14 +916,29 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
   }
 
   // 5. Split 1 スケジュール生成 (フェーズ内マッチデー 1〜N として事前生成)
+  const playerLeagueClubs =
+    startingTier === 3
+      ? tier3ClubsForSchedule
+      : Object.values(clubs).filter(
+          (c) => c.regionId === config.playerRegionId && c.tier === startingTier
+        );
+  const leagueLabel =
+    startingTier === 1
+      ? `${playerRegion.name} League - Split 1`
+      : startingTier === 2
+      ? `${playerRegion.name} Challengers - Split 1`
+      : `${playerRegion.name} Open League - Split 1`;
   const schedule = generateSplitMatchesForLeague(
-    tier3ClubsForSchedule,
+    playerLeagueClubs,
     1,
     10,
-    `${playerRegion.name} Open League - Split 1`,
+    leagueLabel,
     playerRegion.isAlwaysHardFearless,
     playerRegion.splitFormats.split1
   );
+
+  const initialFundsLabel =
+    startingTier === 1 ? '80,000' : startingTier === 2 ? '35,000' : '15,000';
 
   return {
     version: '2.0.0',
@@ -827,7 +968,7 @@ export function generateInitialWorld(config: NewGameConfig): GameState {
       {
         week: 1,
         year: 2027,
-        message: `${config.playerClubName} が ${playerRegion.fullName} (Tier 3) に新規参戦しました！初期資金 15,000 Cr。`,
+        message: `${config.playerClubName} が ${playerRegion.fullName} (Tier ${startingTier}) に新規参戦しました！初期資金 ${initialFundsLabel} Cr。`,
         type: 'INFO',
       },
     ],
